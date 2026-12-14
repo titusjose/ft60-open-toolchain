@@ -134,9 +134,9 @@ Regenerate the header: `python tools/gen_sdcc_header.py D:/FMDIDE3.1.1.8/FMDCC/i
   IDE checksum solved (`fmdprog.ide_checksum`). Open: which ID word FMD compares with a HEX, mode 0x56 meaning.
 
 ## Open items, in priority order
-0. Done 2026-12-14: programmer (ESP32-S3 sketch) reads, erases, writes and verifies; blink runs.
-1. **More hardware checks**: EEPROM write/read, sleep/WDT, the difftest programs on silicon, the CH32X033
-   board, and whether a 1 µF target cap (DS recommends it for oscillator accuracy) still allows entry
+0. Done 2026-12-14: programmer (ESP32-S3 sketch) reads, erases, writes and verifies; blink, EEPROM,
+   SLEEP/WDT and the self-tests (`tests/hw/hwtest.py`) all pass on silicon and match fmdsim.
+1. **More hardware checks**: the CH32X033 board, flashing from the web app (WebSerial), and whether a 1 µF target cap (DS recommends it for oscillator accuracy) still allows entry
    with a longer VDD off-pulse (`probe` showed 1–20 ms off-pulses work).
 2. Remaining size gap: `misc` program (switch tables/structs/pointers) 482 vs 390 words. That's SDCC codegen.
 3. Not covered by tests yet: float (SDCC's libsdcc float is IEEE and big), call depth > 8, timers other

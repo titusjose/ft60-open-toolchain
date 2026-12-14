@@ -17,6 +17,11 @@ Status (2026-12-14):
   The erase/program sequences decoded from FMD's driver work as written. The Timer0 blink then ran standalone:
   30 periods in 30.14 s vs 30.47 s predicted (16 MHz, 4T, 31 × 65536 cycles per half period): ~1 %, within the
   DS's ±1 % plus stopwatch error.
+* **Hardware tests (2026-12-14), `tests/hw/hwtest.py`, all PASS on silicon:** EEPROM read through the programmer
+  (mode 0x23 sequence) works; EEPROM write/read + boot counter over 3 power cycles; SLEEP + software WDT
+  (WDTPS 1:32768) wakes every ~1.03 s, STATUS /TO = /PD = 0 after the wake (PIC semantics); self-tests
+  (78 result bytes: 8/16/32-bit arithmetic, compares, switch table, const tables, generic pointers,
+  function pointers, Timer0 ISR) match fmdsim byte for byte.
 * Shared protocol engine: `programmer/firmware/fmdprog/fmdprog_core.h`. Host CLI: `tools/fmdprog.py`.
 * **Tested without hardware** by `tests/prog_sim/test_prog.py`: the real host tool + the real engine + a
   pin-level FT60F01X model (`tests/prog_sim/target_sim.c`). It covers entry, flash/UCFG/ID-area reads, full write

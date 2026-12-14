@@ -46,7 +46,7 @@ PIC-specific ideas (banksel/pagesel insertion, frame sections).
 | Milestone | Content | Done when |
 |---|---|---|
 | M0 ✅ | ISA RE, fmdconv, simulator, SDCC SDK, difftest harness | this repo |
-| M1 | Hardware bring-up: `examples/blink` on a real FT60F011A; confirm option bits, interrupt, EEPROM | LED blinks, ISR fires. **Done 2026-12-14** (blink + Timer0 ISR, 1 Hz ±1 %); EEPROM open |
+| M1 | Hardware bring-up: `examples/blink` on a real FT60F011A; confirm option bits, interrupt, EEPROM | LED blinks, ISR fires. **Done 2026-12-14**: blink + Timer0 ISR (1 Hz ±1 %), EEPROM, SLEEP/WDT (1.03 s), on-chip self-tests = fmdsim (`tests/hw/hwtest.py`) |
 | M2 | LLVM target skeleton `fmd` (TableGen regs + instr defs with the encodings in `FMD-ISA.md`), MC asm parser/printer, encoder, ELF object, disassembler | `llvm-mc` reproduces all 49 selftest encodings |
 | M3 | Codegen: 8-bit ALU, 16/32-bit by legalisation, branches/skips, calls with static frames, banksel pass | difftest 8/16-bit programs pass on fmdsim |
 | M4 | lld ELF linking for the FT60F01X map, crt0, compiler-rt-style mul/div/shift helpers, static-stack overlay | full difftest passes (third column: clang) |
