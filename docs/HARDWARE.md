@@ -19,6 +19,7 @@ Sources, and how much to trust them:
 | Config | UCFG0/1/2 at 0x2000/1/2 (see FMD-ISA.md) | `fmdconv.py --ucfg` |
 | EEPROM | 256 bytes, EEADR 8-bit, ~2 ms self-timed write, CPU keeps running | `sdk/ft60f01x/rt/ee*.asm` |
 | Clock | 16 MHz HFINTOSC ÷ IRCF (OSCCON<6:4>), 4 clocks per instruction | delays, cycle counts |
+| HFINTOSC accuracy [DS 15.2] | 15.84–16.16 MHz calibrated: ±1 % at 25 °C, 2.0–5.5 V; −9.4 %/+8.1 % over −40…85 °C at 3 V. DS note: decouple close to VDD/VSS, 1 µF in parallel recommended (LFINTOSC 32 kHz: ±4.2 % at 25 °C) | timing, UART baud |
 | Interrupt | vector 0x004, HW saves PC only, clears GIE; RETI sets GIE; latency 3–4 cycles | ISR prologue (W/STATUS/PCLATH save in 0x70–0x7F is what [AN] recommends) |
 | WDT | fixed 32 kHz; WDT reset re-runs BOOT (reloads config) on rev ≥ M | — |
 | PA3 | input-only; on FT60F011A-RB, if unused configure it as MCLR (UCFG0.MCLRE) [AN] | board bring-up |
