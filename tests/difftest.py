@@ -334,7 +334,7 @@ def build_open(csrc, wd):
     c = os.path.join(wd, 't.c'); open(c, 'w', newline='\n').write(csrc)
     rel = os.path.relpath(wd, ROOT).replace('\\', '/')
     if os.environ.get('FMD_RUNNER') == 'docker':        # self-contained toolchain image (toolchain/Dockerfile)
-        cmd = ['docker', 'run', '--rm', '-v', f'{ROOT}:/work', '-w', '/work', os.environ.get('FMD_IMAGE', 'ft60cc'),
+        cmd = ['docker', 'run', '--rm', '--user', os.environ.get('FMD_DOCKER_USER', '1000:1000'), '-v', f'{ROOT}:/work', '-w', '/work', os.environ.get('FMD_IMAGE', 'ft60cc'),
                'bash', 'scripts/ft60cc.sh', '-o', f'{rel}/out/t', f'{rel}/t.c']
     else:
         cmd = ['wsl', '-d', os.environ.get('FMD_WSL', 'Ubuntu-24.04'), '--cd', to_wsl(ROOT), '--',
