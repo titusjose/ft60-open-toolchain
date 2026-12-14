@@ -306,6 +306,8 @@ def main():
     func_owner = {}                 # function label -> (module, block index)
     for m, (lines, blocks, decl) in parsed.items():
         for bi, b in enumerate(blocks):
+            if b['instrs'] and all(x.op == 'RETLW' for x in b['instrs']):
+                continue            # const data table (RETLW list), not code: its address is not a function pointer
             for nm in b['names']:
                 func_owner[nm] = (m, bi)
     fptr = False
@@ -339,7 +341,7 @@ def main():
         for bi, b in enumerate(blocks):
             if '--no-cleanup' not in sys.argv:
                 removed_lines[m] |= set(cleanup_block(b, decl, addr_taken[m] | multi_of[m]))
-            slot, size, rem = color_block(b, decl, addr_taken[m])
+            slot, size, rem = color_block(b, decl, addr_taken[m] | multi_of[m])
             frames[(m, bi)] = (slot, size)
             removed_lines[m] |= set(rem)
 

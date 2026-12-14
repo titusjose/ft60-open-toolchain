@@ -23,6 +23,12 @@ own driver; the open programmer), `docs/ROADMAP.md` (history, numbers, web/VSCod
   The app note was read in full on 2026-12-13; its relevant items are in docs/HARDWARE.md.
   Text extraction works with PyPDF2==2.12.1 (newer pypdf needs Python ≥3.8).
 
+## Self-contained toolchain (preferred)
+`toolchain/Dockerfile` (Debian trixie: SDCC 4.6.0 built from source with only pic14, Boost >= 1.79 needed;
+gputils 1.5.2; Python 3). Image `ft60cc`; `FMD_RUNNER=docker` makes difftest use it. Its output is
+byte-identical to the Windows SDCC 4.6 build. No libsdcc.lib needed: the generic-pointer helpers are ours
+(sdk/ft60f01x/rt/gptr*.asm). Debian's `sdcc` package has NO pic14 port. Don't use it.
+
 ## Build and test (run both test scripts after every change)
 ```sh
 MSYS_NO_PATHCONV=1 wsl -d Ubuntu-24.04 --cd /mnt/c/path/to/repo -- \

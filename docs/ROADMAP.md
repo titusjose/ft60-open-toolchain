@@ -168,3 +168,15 @@ Plan:
    Node via the SDK), and flashes through Node `serialport`. Diagnostics come from SDCC's
    `file:line: error` output.
 4. Later, the LLVM/clang backend (M2–M5) replaces SDCC inside the same image; nothing else changes.
+
+## Self-contained toolchain (2026-12-14)
+* Debian/Ubuntu `sdcc` packages lack the pic14 port, so `toolchain/Dockerfile` builds SDCC 4.6.0 from source
+  (pic14 only, on Debian trixie for Boost 1.83) plus gputils 1.5.2 and Python. amd64 output is byte-identical
+  to the Windows SDCC 4.6 build. The full difftest passes inside the container (`FMD_RUNNER=docker`).
+* libsdcc is no longer needed: crt0, mul/div/mod and now the generic-pointer helpers (`gptr*.asm`, using FSR
+  only: FT60F01X has no IRP) are ours. Float isn't covered yet (it would still need libsdcc's float code).
+* Found while testing pointers: **second vendor miscompile**. Reading a pointer out of a pointer table
+  (`return pp[i];` with `const uint8_t * const *pp`) emits `LCALL #@getp.temp.` (a call into a RAM
+  temporary). Open toolchain: correct.
+* overlay.py fixes: const RETLW tables are no longer mistaken for function pointers (that had disabled
+  frame sharing program-wide), and registers shared between inlined blocks are excluded before colouring.

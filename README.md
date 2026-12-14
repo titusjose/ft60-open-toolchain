@@ -25,6 +25,16 @@ running in a unikernel. This repo currently contains:
 | `tests/difftest.py` | Differential test: vendor vs open toolchain, run on the simulator |
 | `examples/blink/` | Minimal LED + timer-interrupt example |
 
+## Quick start: self-contained (Docker, any OS)
+
+```sh
+docker build -t ft60cc toolchain          # SDCC 4.6 (pic14 only, from source) + gputils + Python
+docker run --rm -v "$PWD:/work" ft60cc bash scripts/ft60cc.sh -o examples/blink/out/blink examples/blink/main.c
+FMD_RUNNER=docker python tests/difftest.py --only open   # whole suite inside the container
+```
+Debian/Ubuntu's own `sdcc` package is built without the pic14 back-end, hence the image. The same
+Dockerfile builds `linux/arm64` (`docker buildx build --platform linux/arm64 ...`) for unkernel.
+
 ## Quick start (Windows + WSL Ubuntu)
 
 ```sh

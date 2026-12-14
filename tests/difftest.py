@@ -166,6 +166,44 @@ void main(void) {
 }
 '''
 
+POINTERS = PRELUDE + r"""
+const uint8_t  rom8[4]  = { 0x11, 0x22, 0x33, 0x44 };
+const uint16_t rom16[3] = { 0x1234, 0xBEEF, 0x0F0F };
+const uint32_t rom32[2] = { 0x89ABCDEFUL, 0x01020304UL };
+uint8_t  ram8[4];
+uint16_t ram16[3];
+uint32_t ram32[2];
+const uint8_t *ptrs[2];
+volatile uint8_t sel;
+static uint8_t  get8(const uint8_t *p, uint8_t i)   { return p[i]; }
+static uint16_t get16(const uint16_t *p, uint8_t i) { return p[i]; }
+static uint32_t get32(const uint32_t *p, uint8_t i) { return p[i]; }
+static const uint8_t *getp(const uint8_t * const *pp, uint8_t i) { return pp[i]; }
+static void put8(uint8_t *p, uint8_t i, uint8_t v)    { p[i] = v; }
+static void put16(uint16_t *p, uint8_t i, uint16_t v) { p[i] = v; }
+static void put32(uint32_t *p, uint8_t i, uint32_t v) { p[i] = v; }
+void main(void) {
+  sel = 2;
+  if (get8(rom8, sel) != 0x33) LOG(1);
+  put8(ram8, sel, 0x5C);
+  if (get8(ram8, sel) != 0x5C) LOG(2);
+  sel = 1;
+  if (get16(rom16, sel) != 0xBEEF) LOG(3);
+  put16(ram16, sel, 0xCAFE);
+  if (get16(ram16, sel) != 0xCAFE || ram16[1] != 0xCAFE) LOG(4);
+  sel = 0;
+  if (get32(rom32, sel) != 0x89ABCDEFUL) LOG(5);
+  put32(ram32, 1, 0x13579BDFUL);
+  if (get32(ram32, 1) != 0x13579BDFUL) LOG(6);
+  ptrs[0] = rom8; ptrs[1] = ram8;
+  if (getp(ptrs, 0)[3] != 0x44) LOG(7);
+  if (getp(ptrs, 1)[2] != 0x5C) LOG(8);
+  LOG(0xFF);
+  HALT();
+  for (;;) ;
+}
+"""
+
 INIT = PRELUDE + r'''
 uint8_t a = 5;
 uint16_t b = 0x1234;
@@ -258,8 +296,12 @@ def calls_expect(a):
 def build_open(csrc, wd):
     c = os.path.join(wd, 't.c'); open(c, 'w', newline='\n').write(csrc)
     rel = os.path.relpath(wd, ROOT).replace('\\', '/')
-    cmd = ['wsl', '-d', os.environ.get('FMD_WSL', 'Ubuntu-24.04'), '--cd', to_wsl(ROOT), '--',
-           'bash', 'scripts/ft60cc.sh', '-o', f'{rel}/out/t', f'{rel}/t.c']
+    if os.environ.get('FMD_RUNNER') == 'docker':        # self-contained toolchain image (toolchain/Dockerfile)
+        cmd = ['docker', 'run', '--rm', '-v', f'{ROOT}:/work', '-w', '/work', os.environ.get('FMD_IMAGE', 'ft60cc'),
+               'bash', 'scripts/ft60cc.sh', '-o', f'{rel}/out/t', f'{rel}/t.c']
+    else:
+        cmd = ['wsl', '-d', os.environ.get('FMD_WSL', 'Ubuntu-24.04'), '--cd', to_wsl(ROOT), '--',
+               'bash', 'scripts/ft60cc.sh', '-o', f'{rel}/out/t', f'{rel}/t.c']
     r = subprocess.run(cmd, capture_output=True, text=True, env=dict(os.environ, MSYS_NO_PATHCONV='1'))
     hexf = os.path.join(wd, 'out', 't.hex')
     if r.returncode or not os.path.exists(hexf):
@@ -319,6 +361,7 @@ def main():
     progs.append(('bench-mac16', BENCH_MAC, ['mac']))
     progs.append(('calls-ram', CALLS.replace('EXPECT', str(calls_expect(9)) + 'u'), ['call chain']))
     progs.append(('eeprom', EEPROM, ['write/read 0x10', 'write/read 0x13', 'init 0xAA']))
+    progs.append(('pointers', POINTERS, ['rom8', 'ram8', 'rom16', 'ram16', 'rom32', 'ram32', 'ptr->rom', 'ptr->ram']))
     progs.append(('init-data', INIT, ['init u8', 'init u16', 'init array', 'zeroed bss']))
     progs.append(('misc', MISC, ['switch', 'rom table', 'args', 'pointer fill', 'struct', 'ptr', 'bits', 'sign']))
     tmp = tempfile.mkdtemp(prefix='fmdtest_', dir=os.path.join(ROOT, 'tests'))

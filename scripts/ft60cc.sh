@@ -14,11 +14,17 @@ SDK="$ROOT/sdk/ft60f01x"
 CHIP=ft60f01x
 GPASM_PROC=16f684            # gpasm only needs "some 2-bank 14-bit part"; linker script defines the real map
 
+# Tool discovery: a pic14-capable sdcc on PATH (toolchain/Dockerfile image) wins; else the Windows SDCC
+# install via WSL interop. gputils: PATH, else the user-space extraction from scripts/wsl_fetch_tools.sh.
 if [ -z "${SDCC:-}" ]; then
-  if [ -x "/mnt/d/Program Files/SDCC/bin/sdcc.exe" ]; then SDCC="/mnt/d/Program Files/SDCC/bin/sdcc.exe"; else SDCC=sdcc; fi
+  if command -v sdcc >/dev/null && sdcc --version 2>/dev/null | grep -q pic14; then SDCC=sdcc
+  elif [ -x "/mnt/d/Program Files/SDCC/bin/sdcc.exe" ]; then SDCC="/mnt/d/Program Files/SDCC/bin/sdcc.exe"
+  else echo "ft60cc: no pic14-capable sdcc (build toolchain/Dockerfile)" >&2; exit 1; fi
 fi
-SDCCLIB="${SDCCLIB:-/mnt/d/Program Files/SDCC/lib/pic14}"
-GPUTILS="${GPUTILS:-$HOME/fmdtc/root/usr/bin}"
+SDCCLIB="${SDCCLIB:-/mnt/d/Program Files/SDCC/lib/pic14}"     # optional: only needed for float etc.
+if [ -z "${GPUTILS:-}" ]; then
+  if command -v gpasm >/dev/null; then GPUTILS="$(dirname "$(command -v gpasm)")"; else GPUTILS="$HOME/fmdtc/root/usr/bin"; fi
+fi
 export GPUTILS_HEADER_PATH="${GPUTILS_HEADER_PATH:-$(dirname "$GPUTILS")/share/gputils/header}"
 export GPUTILS_LKR_PATH="${GPUTILS_LKR_PATH:-$(dirname "$GPUTILS")/share/gputils/lkr}"
 
@@ -83,9 +89,11 @@ if [ -z "${FMD_NOOPT:-}" ]; then
   LIBS=("$BUILD/libfmdrt.lib")
 fi
 
+SDCCLIB_FILE=""
+[ -f "$SDCCLIB/libsdcc.lib" ] && SDCCLIB_FILE="$SDCCLIB/libsdcc.lib"
 # libsdcc.lib objects are tagged for a different PIC; that warning is harmless here.
 "$GPUTILS/gplink" -s "$SDK/$CHIP.lkr" -m -o "$BUILD/$(basename "$OUT").pic14.hex" \
-    "${OBJS[@]}" ${LIBS[@]+"${LIBS[@]}"} "$SDCCLIB/libsdcc.lib" 2>&1 | { grep -v "Processor mismatch" || true; }
+    "${OBJS[@]}" ${LIBS[@]+"${LIBS[@]}"} ${SDCCLIB_FILE:+"$SDCCLIB_FILE"} 2>&1 | { grep -v "Processor mismatch" || true; }
 [ "${PIPESTATUS[0]}" -eq 0 ] || { echo "ft60cc: link failed (program does not fit FT60F01X: 1K words ROM, 48+16 bytes RAM?)" >&2; exit 1; }
 
 python3 "$ROOT/tools/fmdconv.py" "$BUILD/$(basename "$OUT").pic14.hex" "$OUT.hex"
