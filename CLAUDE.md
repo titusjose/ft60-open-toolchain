@@ -114,7 +114,8 @@ Regenerate the header: `python tools/gen_sdcc_header.py D:/FMDIDE3.1.1.8/FMDCC/i
 * Shared engine `programmer/firmware/fmdprog/fmdprog_core.h` (also used by the Arduino sketch). `tools/fmdprog.py`
   holds the sequences. **Run `python tests/prog_sim/test_prog.py` after any change**: it drives the real
   host + engine against a pin-level FT60F01X model in WSL (gcc).
-* Nothing has run on hardware yet. FT60F011A SOP-8: 1 VDD, 3 PA1/ICSPDAT, 5 PA0/ICSPCLK, 8 VSS.
+* 2026-12-14: ESP32-S3 (Arduino sketch, 3.3 V) read the ID area and erased/wrote/verified blink on a real
+  FT60F011A-RB (details in docs/PROGRAMMER.md status). FT60F011A SOP-8: 1 VDD, 3 PA1/ICSPDAT, 5 PA0/ICSPCLK, 8 VSS.
 * Protocol facts come from disassembling `Update/DCData/FT60F01X.bin` (driver @0x0800C000) with
   `Update/Ver3in1/AppUpdateFMD3in1.bin` (FMD-Link STM32F0 firmware @0x08002800). Scripts in
   `tools/re_fmdlink/`. Decoded: area mode table, erase/write/EEPROM sequences, timings, UCFG write (blank chips supported).
