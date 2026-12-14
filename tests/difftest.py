@@ -29,6 +29,8 @@ PRELUDE = r'''
 #define LOG(x) (SOSCPRL = (x))
 '''
 
+OPEN_ONLY = {'fnptr': 'vendor backend crashes on indirect calls'}
+
 TYPES = {  # name: (bits, signed)
     'uint8_t': (8, False), 'int8_t': (8, True), 'uint16_t': (16, False),
     'int16_t': (16, True), 'uint32_t': (32, False), 'int32_t': (32, True),
@@ -162,6 +164,34 @@ void main(void) {
   if (eeprom_read(0x10) != 0x31) LOG(1);
   if (eeprom_read(0x13) != 0xC4) LOG(2);
   if (eeprom_read(0xFF) != 0xAA) LOG(3);
+  LOG(0xFF);
+  HALT();
+  for (;;) ;
+}
+'''
+
+# Function pointers without parameters (SDCC's pic14 port drops arguments of indirect calls;
+# tools/peephole.py rejects address-taken functions that have parameters). Open only: the vendor
+# compiler (clang 3.7 FMD16 backend) crashes on any indirect call ("Cannot select ... FMD16ISD::CALL").
+FNPTR = PRELUDE + r'''
+volatile uint8_t x = 100, y = 7;
+uint8_t fa, fb, fr;
+void f_add(void) { fr = fa + fb; }
+void f_sub(void) { fr = fa - fb; }
+void f_xor(void) { fr = fa ^ fb; }
+uint8_t f_get(void) { return fa ^ 0x55; }
+void (*const ops[3])(void) = {f_add, f_sub, f_xor};
+void main(void) {
+  uint8_t i, acc = 0;
+  uint8_t (*g)(void) = f_get;
+  void (*h)(void);
+  fa = x; fb = y;
+  for (i = 0; i < 3; i++) { ops[i](); acc = acc * 3 + fr; }
+  if (acc != (uint8_t)((107 * 3 + 93) * 3 + 99)) LOG(1);
+  if (g() != 0x31) LOG(2);
+  if (y == 7) h = f_sub; else h = f_add;      /* vendor clang 3.7 crashes on ?: with fn pointers */
+  h();
+  if (fr != 93) LOG(3);
   LOG(0xFF);
   HALT();
   for (;;) ;
@@ -399,6 +429,7 @@ def main():
     progs.append(('bench-mac16', BENCH_MAC, ['mac']))
     progs.append(('calls-ram', CALLS.replace('EXPECT', str(calls_expect(9)) + 'u'), ['call chain']))
     progs.append(('eeprom', EEPROM, ['write/read 0x10', 'write/read 0x13', 'init 0xAA']))
+    progs.append(('fnptr', FNPTR, ['const table of fn pointers', 'returning fn pointer', 'selected fn pointer']))
     progs.append(('interrupts', INTERRUPTS, ['main mul/div under interrupts', 'isr result']))
     progs.append(('pointers', POINTERS, ['rom8', 'ram8', 'rom16', 'ram16', 'rom32', 'ram32', 'ptr->rom', 'ptr->ram']))
     progs.append(('init-data', INIT, ['init u8', 'init u16', 'init array', 'zeroed bss']))
@@ -411,6 +442,9 @@ def main():
         row = [f'{name:24s}']
         for which, builder in (('vendor', build_vendor), ('open', build_open)):
             if a.only and a.only != which:
+                continue
+            if which == 'vendor' and name in OPEN_ONLY:
+                row.append(f'vendor: n/a ({OPEN_ONLY[name]})')
                 continue
             wd = os.path.join(tmp, f'{name}-{which}'); os.makedirs(wd)
             words, log = builder(src, wd)

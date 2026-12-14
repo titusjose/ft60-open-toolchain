@@ -110,6 +110,11 @@ class Programmer:
     def read_config(self, n=8):
         return self.read_area(0x2000, n)
 
+    def read_eeprom(self, start=0, n=256):
+        """[VEN] 0x0800E068: mode(0x23); per byte: wr09(addr); cmd01; read 0C (8 bits)"""
+        self.run('W0A,23')
+        return self.run_steps([f'W09,{a & 0xFF:02X};X01;R0C' for a in range(start, start + n)])
+
     def erase(self, mode=0x30):
         """[VEN] 0x0800CD04: mode(0x20); prep(8); cmd04; mode(erase); cmd02; wait; cmd07"""
         if mode not in ERASABLE:
@@ -143,6 +148,27 @@ class Programmer:
         """compatibility: program a {addr: word} flash image from address 0"""
         n = max(words) + 1
         self.program_area(0, [words.get(a, 0x3FFF) for a in range(n)])
+
+
+def write_hex(p, path, ucfg_override=None, verify=True, log=print):
+    """Erase flash + UCFG, program a HEX file, verify. Call in programming mode. Returns True if verified."""
+    img = flash_words(path)
+    ucfg = ucfg_words(path, ucfg_override)
+    p.erase(0x30)
+    p.erase(0x31)
+    n = max(img) + 1
+    p.program_area(0, [img.get(k, 0x3FFF) for k in range(n)])
+    p.program_area(0x2000, ucfg)
+    log(f'programmed {len(img)} flash words, UCFG {" ".join(f"{x:04X}" for x in ucfg)}')
+    if not verify:
+        return True
+    p.leave(); p.enter()
+    ws = p.read_words(n)
+    bad = [k for k, v in img.items() if ws[k] != v]
+    cf = p.read_config(4)
+    log('flash verify OK' if not bad else f'flash verify FAILED at {len(bad)} words, first {bad[0]:#05x}')
+    log('UCFG verify OK' if cf == ucfg else f'UCFG verify FAILED: read {[hex(x) for x in cf]}')
+    return not bad and cf == ucfg
 
 
 def ide_checksum(flash, ucfg):
@@ -215,6 +241,9 @@ def main():
     sub.add_parser('erase')
     w = sub.add_parser('write'); w.add_argument('hexfile'); w.add_argument('--no-verify', action='store_true')
     w.add_argument('--ucfg', help='UCFG0..3 words, e.g. 0xD6,0xFB,0xF3,0xFF (default: from HEX, else IDE defaults)')
+    e = sub.add_parser('eeread', help='read the data EEPROM (read-only)')
+    e.add_argument('--start', type=lambda x: int(x, 0), default=0)
+    e.add_argument('--count', type=lambda x: int(x, 0), default=256)
     sub.add_parser('probe', help='try entry timings and clock speeds; report which ones make the chip answer')
     rw = sub.add_parser('raw', help='send one engine script as is (no entry), e.g. "P1" or "P0;M100;P1;M20;A10,22,1CA3;M80;R0D"')
     rw.add_argument('script')
@@ -271,21 +300,11 @@ def main():
             p.erase(0x31)
             print('erased flash (0x30) and UCFG area (0x31); calibration area untouched')
         elif a.cmd == 'write':
-            img = flash_words(a.hexfile)
-            ucfg = ucfg_words(a.hexfile, a.ucfg)
-            p.erase(0x30)
-            p.erase(0x31)
-            n = max(img) + 1
-            p.program_area(0, [img.get(k, 0x3FFF) for k in range(n)])
-            p.program_area(0x2000, ucfg)
-            print(f'programmed {len(img)} flash words, UCFG {" ".join(f"{x:04X}" for x in ucfg)}')
-            if not a.no_verify:
-                p.leave(); p.enter()
-                ws = p.read_words(n)
-                bad = [k for k, v in img.items() if ws[k] != v]
-                cf = p.read_config(4)
-                print('flash verify OK' if not bad else f'flash verify FAILED at {len(bad)} words, first {bad[0]:#05x}')
-                print('UCFG verify OK' if cf == ucfg else f'UCFG verify FAILED: read {[hex(x) for x in cf]}')
+            write_hex(p, a.hexfile, a.ucfg, verify=not a.no_verify)
+        elif a.cmd == 'eeread':
+            data = p.read_eeprom(a.start, a.count)
+            for i in range(0, len(data), 16):
+                print(f'{a.start + i:02X}: ' + ' '.join(f'{x:02X}' for x in data[i:i + 16]))
     finally:
         p.leave()
 

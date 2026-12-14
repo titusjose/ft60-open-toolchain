@@ -26,6 +26,7 @@ static int errors;
 /* ---------------- target model ---------------- */
 static uint16_t flash[0x400];
 static uint16_t cfg[0x60];
+static uint8_t eeprom[256], ee_rd;   /* data EEPROM: ee[i] = i*7+1 at start */
 static int vdd, prog_mode;
 static uint64_t vdd_on_at;
 static uint32_t key_bits, key_n;
@@ -70,7 +71,9 @@ static void exec_implicit(uint8_t op) {
   switch (op) {
     case 0x04: addr = 0; break;
     case 0x05: addr++; break;
-    case 0x01: wbuf = (uint16_t)(((latch_hi & 0x7F) << 7) | (latch_lo & 0x7F)); break;
+    case 0x01:
+      if (mode == 0x23) { ee_rd = eeprom[latch_hi & 0xFF]; break; }   /* EEPROM read: 09 = address */
+      wbuf = (uint16_t)(((latch_hi & 0x7F) << 7) | (latch_lo & 0x7F)); break;
     case 0x02: {
       uint32_t len; int base = area_base(mode, &len);
       if (mode == 0x3F) { ERR("chip erase (0x3F) used: would destroy factory calibration"); break; }
@@ -102,6 +105,7 @@ static void exec_write(uint8_t op, uint8_t d) {
 }
 
 static uint8_t read_value(uint8_t op) {
+  if (mode == 0x23) return op == 0x0C ? ee_rd : 0xFF;
   uint16_t *w = ((mode >> 4) == 2) ? cur_word() : NULL;
   uint16_t v = w ? *w : 0x3FFF;
   return (uint8_t)(op == 0x0D ? (v >> 7) & 0x7F : v & 0x7F);
@@ -180,6 +184,7 @@ int main(int argc, char **argv) {
   cfg[0] = 0x0FD6; cfg[1] = 0x00FB; cfg[2] = 0x05F3; cfg[3] = 0x05FF;           /* as FMD IDE wrote them */
   for (int i = 0; i < 16; i++) cfg[0x10 + i] = (uint16_t)(0x1100 + i * 0x0111) & 0x3FFF;  /* "calibration" */
   cfg[0x16] = 0x0101;
+  for (int i = 0; i < 256; i++) eeprom[i] = (uint8_t)(i * 7 + 1);
   fp_init();
   hal_reply(FMDPROG_VERSION " ready");
   int c;

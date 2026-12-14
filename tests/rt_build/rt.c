@@ -8,3 +8,11 @@ void main(void) {
   r16 = a16 * b16; r16 = a16 / b16; r16 = a16 % b16; q16 = s16 / t16; q16 = s16 % t16;
   r32 = a32 * b32; r32 = a32 / b32; r32 = a32 % b32; q32 = s32 / t32; q32 = s32 % t32;
 }
+void mixed(void) {             /* never called: only links the mixed-sign helpers */
+  __asm
+  extern __mulsuchar
+  extern __muluschar
+  call __mulsuchar
+  call __muluschar
+  __endasm;
+}

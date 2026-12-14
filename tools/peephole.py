@@ -12,6 +12,10 @@
    not emit this path either. The rewrite only fires when the reversed block's labels are not
    referenced anywhere else.
 
+2. Guard (no rewrite): SDCC's pic14 port does not pass arguments through function pointers (SDCC 4.6:
+   the call jumps through PCLATH/PCL but W/STK00.. are never loaded, so the callee gets garbage).
+   A function whose address is taken and that has parameters is reported as an error.
+
 usage: python peephole.py file.asm [...] [--stats]
 """
 import re, sys
@@ -80,8 +84,42 @@ def drop_negative_shift(lines):
     return count
 
 
+FN_ADDR_RE = re.compile(r'\b(?:low|high)\s*\(?\s*(_[A-Za-z]\w*)')
+LINE_RE = re.compile(r'^;\s*\.line\s+\d+;\s*"([^"]*)"\s*(.*)$')
+
+
+def fnptr_params(texts):
+    """Functions whose address is taken and that take parameters: [(name, file:line text)]."""
+    taken = set()
+    for t in texts.values():
+        taken |= set(FN_ADDR_RE.findall(t))
+    bad = []
+    for f, t in texts.items():
+        lines = t.split('\n')
+        for i, l in enumerate(lines):
+            m = re.match(r'^(_[A-Za-z]\w*):\s*$', l)
+            if not m or m.group(1) not in taken:
+                continue
+            name = m.group(1)[1:]
+            for l2 in lines[i + 1:i + 8]:
+                lm = LINE_RE.match(l2)
+                if lm:
+                    pm = re.search(r'\b' + re.escape(name) + r'\s*\(([^)]*)\)', lm.group(2))
+                    if pm and pm.group(1).strip() not in ('', 'void'):
+                        bad.append((name, f'{lm.group(1)}: {lm.group(2).strip()}'))
+                    break
+    return bad
+
+
 def main():
     files = [a for a in sys.argv[1:] if not a.startswith('--')]
+    bad = fnptr_params({f: open(f).read() for f in files})
+    if bad:
+        for name, where in bad:
+            print(f'error: {name}() is used through a function pointer and has parameters ({where})', file=sys.stderr)
+        print('  SDCC\'s pic14 port does not pass arguments through function pointers (they arrive as garbage).\n'
+              '  Pass the values in global variables and give the function a (void) parameter list.', file=sys.stderr)
+        sys.exit(1)
     total = 0
     for f in files:
         lines = open(f).read().split('\n')

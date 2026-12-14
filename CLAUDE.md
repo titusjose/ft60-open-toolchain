@@ -42,7 +42,11 @@ python tests/difftest.py --filter misc --only open --keep   # one program, keep 
 python tests/rt_test.py             # arithmetic runtime unit tests (--exhaustive8: all 8-bit pairs)
 python tests/page_cross_test.py     # jump/RETLW tables straddling 0x100 (sweeps a filler; 27 placements)
 python tools/fmdconv.py --selftest  # 49 vendor-observed encodings
+python tests/hw/hwtest.py --port COM4 all   # ON SILICON via the programmer: EEPROM, sleep/WDT, self-tests
 ```
+`tests/hw/hwtest.py` builds `examples/hwtest/*.c`, writes the chip, powers it from the programmer, and reads the
+results back from the data EEPROM (`fmdprog.py eeread`). Self-test results are compared with fmdsim and
+with known-good bytes (GOLDEN, checked against Python C semantics).
 Expected difftest result: everything `open: ok`. The only failures are **vendor** `*-addsub-logic`
 (the known vendor miscompile below). Baseline totals (vendor = 100%): code ~95%, RAM ~76%, cycles ~102%.
 
@@ -99,6 +103,13 @@ Outputs: `out/<n>.hex` (FMD encoding, same format as vendor HEX) and `out/build/
 * SDCC inlines single-use static functions into the caller's pBlock (`PAGESEL _f` then `_f:` label).
 * `gplib -x` member extraction doesn't work here. Read the map instead.
 * The vendor HEX is UTF-16LE with several records per line (no newlines); `read_ihex` handles both.
+* **SDCC pic14 drops all arguments of calls through function pointers** (SDCC 4.6, visible in its raw
+  output). `tools/peephole.py` stops the build if an address-taken function has parameters; parameterless
+  function pointers work (difftest `fnptr`). The vendor compiler can't compile indirect calls at all.
+* libsdcc's `_mulschar.o` also defines `_mulsuchar`/`_muluschar` (SDCC uses them for array indexing):
+  all three are in our `rt/muls8.asm`, or gplink reports duplicate symbols.
+* gpasm `-q` hides errors too; `ft60cc.sh` re-runs a failing gpasm without `-q` to show them.
+* Docker runs must use `--user 1000:1000`: root-owned outputs on /mnt/c can't be overwritten from WSL.
 
 ## Repo map
 `tools/` (fmdconv, fmddis, fmdsim [core + EEPROM model], pic14dis, gen_sdcc_header, bankopt, overlay,

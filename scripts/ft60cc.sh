@@ -43,6 +43,9 @@ mkdir -p "$BUILD"
 # sdcc.exe (Windows) needs relative paths; compute them from $PWD
 rel() { python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1]))' "$1"; }
 
+# gpasm -q also hides errors: on failure, show the error lines and stop
+asm1() { "$GPUTILS/gpasm" -q "$@" || { "$GPUTILS/gpasm" "$@" 2>&1 | grep -E 'Error|error' >&2; exit 1; }; }
+
 OBJS=()
 ASMS=()
 for src in "${SRCS[@]}" "$SDK/$CHIP.c"; do
@@ -63,7 +66,7 @@ fi
 for asm in "${ASMS[@]}"; do
   [ -n "${FMD_NOOPT:-}" ] || python3 "$ROOT/tools/bankopt.py" "$asm" --header "$SDK/$CHIP.h"
   o="${asm%.asm}.o"
-  "$GPUTILS/gpasm" -q -c -p p$GPASM_PROC -I "$SDK" -o "$o" "$asm"
+  asm1 -c -p p$GPASM_PROC -I "$SDK" -o "$o" "$asm"
   OBJS+=("$o")
 done
 
@@ -74,14 +77,14 @@ if [ -z "${FMD_NOOPT:-}" ]; then
   if grep -qE '^[^;[:space:]]+[[:space:]]+idata\b' "$BUILD"/*.asm; then CRT0_DEFS+=(-D CRT0_CINIT); fi
   if [ -s "$BUILD/fmd_init.inc" ]; then CRT0_DEFS+=(-D CRT0_INIT); fi
   if [ -s "$BUILD/fmd_crt0.def" ]; then CRT0_DEFS+=(-D CRT0_NOCLEAR); fi
-  "$GPUTILS/gpasm" -q -c -p p$GPASM_PROC ${CRT0_DEFS[@]+"${CRT0_DEFS[@]}"} -I "$SDK" -I "$BUILD" -o "$BUILD/crt0.o" "$SDK/crt0.asm"
+  asm1 -c -p p$GPASM_PROC ${CRT0_DEFS[@]+"${CRT0_DEFS[@]}"} -I "$SDK" -I "$BUILD" -o "$BUILD/crt0.o" "$SDK/crt0.asm"
   OBJS=("$BUILD/crt0.o" "${OBJS[@]}")
   # hand-written arithmetic runtime: one member per routine, searched before libsdcc.lib
   mkdir -p "$BUILD/rt"
   RT=()
   for f in "$SDK"/rt/*.asm; do
     o="$BUILD/rt/$(basename "${f%.asm}").o"
-    "$GPUTILS/gpasm" -q -c -p p$GPASM_PROC -I "$SDK" -I "$SDK/rt" -o "$o" "$f"
+    asm1 -c -p p$GPASM_PROC -I "$SDK" -I "$SDK/rt" -o "$o" "$f"
     RT+=("$o")
   done
   rm -f "$BUILD/libfmdrt.lib"
