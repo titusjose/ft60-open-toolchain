@@ -180,6 +180,26 @@ def show(base, ws):
         print(f'{base + i:04X}: ' + ' '.join(f'{x:04X}' for x in ws[i:i + 8]))
 
 
+def probe(p):
+    """Read-only sweep of the entry sequence (VDD off-pulse, gap before the key, power-up wait) and the
+    half bit time. Any answer other than all-0000 means the chip drives ICSPDAT."""
+    hits = 0
+    for half in (5, 50):
+        for off_us in (10, 100, 1000, 20000):
+            for gap_us in (22, 5, 100, 1000, 5000):
+                p.run(f'T{half}')
+                p.run(f'P0;M100;P1;M20;A{off_us},{gap_us},1CA3;M80')
+                cfg = p.read_config(4)
+                fl = p.read_words(4)
+                ok = any(cfg + fl)
+                hits += ok
+                print(f'half={half:<3} off={off_us:<6} gap={gap_us:<5}  ucfg ' + ' '.join(f'{x:04X}' for x in cfg)
+                      + '  flash ' + ' '.join(f'{x:04X}' for x in fl) + ('   <== answers' if ok else ''))
+                p.leave()
+    print(f'{hits} combinations answered' if hits else
+          'no combination answered: check the data/clock wiring (pin 3 = data, pin 5 = clock) and run the R0D read test')
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--port', required=True)
@@ -195,6 +215,7 @@ def main():
     sub.add_parser('erase')
     w = sub.add_parser('write'); w.add_argument('hexfile'); w.add_argument('--no-verify', action='store_true')
     w.add_argument('--ucfg', help='UCFG0..3 words, e.g. 0xD6,0xFB,0xF3,0xFF (default: from HEX, else IDE defaults)')
+    sub.add_parser('probe', help='try entry timings and clock speeds; report which ones make the chip answer')
     rw = sub.add_parser('raw', help='send one engine script as is (no entry), e.g. "P1" or "P0;M100;P1;M20;A10,22,1CA3;M80;R0D"')
     rw.add_argument('script')
     rw.add_argument('--hold', type=float, default=0, help='keep the port open this many seconds (to measure pins)')
@@ -204,6 +225,9 @@ def main():
     if a.cmd == 'raw':
         print(p.run(a.script, raw=True))
         time.sleep(a.hold)
+        return
+    if a.cmd == 'probe':
+        probe(p)
         return
     if a.cmd in ('erase', 'write') and not a.experimental:
         sys.exit('erase/write follow FMD\'s driver but are not yet confirmed on silicon; rerun with --experimental')
