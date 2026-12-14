@@ -145,19 +145,34 @@ class Programmer:
         self.program_area(0, [words.get(a, 0x3FFF) for a in range(n)])
 
 
+def ide_checksum(flash, ucfg):
+    """FMD IDE "ROM Checksum" for FT60F01X (FMDIDE.exe 0x009CD450; matches 6 IDE-built HEX files):
+    16-bit sum of the low and high bytes of flash words 0x000-0x3FC (blank = 0x3FFF), plus the low bytes of
+    UCFG0..2. The IDE stores it one nibble per word in bits 11..8 of UCFG0..3 (most significant first)."""
+    s = sum((flash.get(a, 0x3FFF) & 0xFF) + (flash.get(a, 0x3FFF) >> 8) for a in range(0x3FD))
+    return (s + sum(u & 0xFF for u in ucfg[:3])) & 0xFFFF
+
+
+def with_checksum(flash, ucfg):
+    """UCFG0..3 with the IDE checksum nibbles put in bits 11..8, as FMD's IDE writes them."""
+    cs = ide_checksum(flash, ucfg)
+    return [(u & 0x30FF) | (((cs >> (12 - 4 * i)) & 0xF) << 8) for i, u in enumerate(ucfg[:4])]
+
+
 def flash_words(path):
     return {a: w for a, w in read_ihex(path).items() if a < 0x400}
 
 
 def ucfg_words(path, override=None):
-    """UCFG0..3 to write: --ucfg override, else the HEX config block (FMD IDE HEX: 0x2000..0x2003),
-    else the IDE's FT60F01X defaults. Bits 11..8 carry the IDE checksum nibbles; kept as given."""
-    if override:
-        return [int(x, 0) & 0x3FFF for x in override.split(',')]
+    """UCFG0..3 to write: --ucfg override, else the HEX config block (FMD IDE HEX: 0x2000..0x2003; kept as
+    given), else the IDE's FT60F01X defaults. Overrides and defaults get the IDE checksum nibbles."""
     w = read_ihex(path)
+    flash = {a: v for a, v in w.items() if a < 0x400}
+    if override:
+        return with_checksum(flash, [int(x, 0) & 0x3FFF for x in override.split(',')])
     if all(0x2000 + i in w for i in range(4)):
         return [w[0x2000 + i] & 0x3FFF for i in range(4)]
-    return list(DEFAULT_UCFG)
+    return with_checksum(flash, DEFAULT_UCFG)
 
 
 def show(base, ws):
@@ -204,7 +219,8 @@ def main():
             ws = p.read_config(8)
             show(0x2000, ws)
             print(f'UCFG0={ws[0] & 0xFF:02X} UCFG1={ws[1] & 0xFF:02X} UCFG2={ws[2] & 0xFF:02X} UCFG3={ws[3] & 0xFF:02X} '
-                  f'(checksum nibbles {"".join(f"{(x >> 8) & 0xF:X}" for x in ws[:4])})')
+                  f'(IDE checksum nibbles {"".join(f"{(x >> 8) & 0xF:X}" for x in ws[:4])}; '
+                  f'"read" + fmdprog.ide_checksum recomputes it from the flash)')
         elif a.cmd == 'read':
             ws = p.read_words(a.words)
             if a.output:

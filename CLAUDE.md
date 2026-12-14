@@ -97,7 +97,7 @@ Outputs: `out/<n>.hex` (FMD encoding, same format as vendor HEX) and `out/build/
 * Only compiler temporaries (r0x…) may get dead-store/reload removal; user globals and SFRs can be volatile.
 * SDCC inlines single-use static functions into the caller's pBlock (`PAGESEL _f` then `_f:` label).
 * `gplib -x` member extraction doesn't work here. Read the map instead.
-* The vendor HEX is UTF-16LE; `read_ihex` handles both.
+* The vendor HEX is UTF-16LE with several records per line (no newlines); `read_ihex` handles both.
 
 ## Repo map
 `tools/` (fmdconv, fmddis, fmdsim [core + EEPROM model], pic14dis, gen_sdcc_header, bankopt, overlay,
@@ -118,7 +118,7 @@ Regenerate the header: `python tools/gen_sdcc_header.py D:/FMDIDE3.1.1.8/FMDCC/i
 * Protocol facts come from disassembling `Update/DCData/FT60F01X.bin` (driver @0x0800C000) with
   `Update/Ver3in1/AppUpdateFMD3in1.bin` (FMD-Link STM32F0 firmware @0x08002800). Scripts in
   `tools/re_fmdlink/`. Decoded: area mode table, erase/write/EEPROM sequences, timings, UCFG write (blank chips supported).
-  Open: IDE checksum algorithm (cosmetic), which ID word FMD compares with a HEX, mode 0x56 meaning.
+  IDE checksum solved (`fmdprog.ide_checksum`). Open: which ID word FMD compares with a HEX, mode 0x56 meaning.
 
 ## Open items, in priority order
 0. **Programmer bring-up** on an Arduino Nano (user is building one): ping → config → read → compare,

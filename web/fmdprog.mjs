@@ -123,10 +123,11 @@ export function readIhex(data) {
   }
   const bytes = new Map();
   let upper = 0;
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.replace(/^﻿/, "").trim();
-    if (!line.startsWith(":")) continue;
-    const rec = line.slice(1).match(/../g).map((x) => parseInt(x, 16));
+  // FMD's IDE writes several records on one line (no newline between them): split on ':'.
+  for (const raw of text.split(":").slice(1)) {
+    const hex = raw.replace(/[^0-9A-Fa-f]/g, "");
+    if (hex.length < 10) continue;
+    const rec = hex.match(/../g).map((x) => parseInt(x, 16));
     const [len, ah, al, type] = rec;
     if (type === 0) for (let i = 0; i < len; i++) bytes.set(upper + (ah << 8 | al) + i, rec[4 + i]);
     else if (type === 4) upper = (rec[4] << 8 | rec[5]) << 16;
@@ -137,10 +138,23 @@ export function readIhex(data) {
   return words;
 }
 
+// FMD IDE "ROM Checksum" (see tools/fmdprog.py ide_checksum): byte sum of flash 0x000-0x3FC (blank 0x3FFF)
+// + low bytes of UCFG0..2; stored one nibble per word in bits 11..8 of UCFG0..3.
+export function ideChecksum(flash, ucfg) {
+  let s = 0;
+  for (let a = 0; a < 0x3fd; a++) { const v = flash.get(a) ?? 0x3fff; s += (v & 0xff) + (v >> 8); }
+  for (let i = 0; i < 3; i++) s += ucfg[i] & 0xff;
+  return s & 0xffff;
+}
+export function withChecksum(flash, ucfg) {
+  const cs = ideChecksum(flash, ucfg);
+  return ucfg.slice(0, 4).map((u, i) => (u & 0x30ff) | (((cs >> (12 - 4 * i)) & 0xf) << 8));
+}
+
 export const flashWords = (w) => new Map([...w].filter(([a]) => a < 0x400));
 export function ucfgWords(w) {
   if ([0, 1, 2, 3].every((i) => w.has(0x2000 + i))) return [0, 1, 2, 3].map((i) => w.get(0x2000 + i) & 0x3fff);
-  return [...DEFAULT_UCFG];
+  return withChecksum(flashWords(w), DEFAULT_UCFG);
 }
 
 // WebSerial transport (browser and VSCodium webviews).

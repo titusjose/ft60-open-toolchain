@@ -42,6 +42,17 @@ def pattern(i):
     return (i * 0x1235 + 0x0101) & 0x3FFF
 
 
+def checksum_cases():
+    """IDE "ROM Checksum" ground truth from HEX files FMD's IDE built (FT60F01X, default options)."""
+    tail = {0: 0x118A, 1: 0x3804, 4: 0x1283, 5: 0x0143, 6: 0x0142}
+    return [   # {address: word} flash image, checksum the IDE stored (UCFG0..2 low bytes D6 FB F3 in all)
+        (dict(tail, **{7: 0x3807}), 0xF1C8),
+        (dict(tail, **{7: 0x1A83, 8: 0x0105, 9: 0x2A55, 10: 0x1283, 11: 0x0185, 12: 0x380C}), 0xEDD4),
+        (dict(tail, **{7: 0x1A83, 8: 0x0105, 9: 0x2A56, 10: 0x1283, 11: 0x0185, 12: 0x380C}), 0xEDD5),
+        ({0: 0x118A, 1: 0x3805, 4: 0x0009, 5: 0x1283, 6: 0x0140, 7: 0x0141, 8: 0x0004}, 0xF055),
+    ]
+
+
 def main():
     build()
     fails = 0
@@ -93,6 +104,9 @@ def main():
     except ValueError:
         refused = True
     check('refuses chip erase 0x3F', refused)
+    for k, (flash, cs) in enumerate(checksum_cases()):
+        got = fmdprog.ide_checksum(flash, [0xD6, 0xFB, 0xF3])
+        check(f'IDE checksum sample {k + 1}', got == cs, f'{got:04X} != {cs:04X}')
 
     # 4) a late key (no power glitch) must NOT enter programming mode
     s = Proc()
