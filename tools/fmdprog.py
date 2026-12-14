@@ -195,9 +195,16 @@ def main():
     sub.add_parser('erase')
     w = sub.add_parser('write'); w.add_argument('hexfile'); w.add_argument('--no-verify', action='store_true')
     w.add_argument('--ucfg', help='UCFG0..3 words, e.g. 0xD6,0xFB,0xF3,0xFF (default: from HEX, else IDE defaults)')
+    rw = sub.add_parser('raw', help='send one engine script as is (no entry), e.g. "P1" or "P0;M100;P1;M20;A10,22,1CA3;M80;R0D"')
+    rw.add_argument('script')
+    rw.add_argument('--hold', type=float, default=0, help='keep the port open this many seconds (to measure pins)')
     a = ap.parse_args()
 
     p = Programmer(a.port, half_us=a.half_us, verbose=a.verbose)
+    if a.cmd == 'raw':
+        print(p.run(a.script, raw=True))
+        time.sleep(a.hold)
+        return
     if a.cmd in ('erase', 'write') and not a.experimental:
         sys.exit('erase/write follow FMD\'s driver but are not yet confirmed on silicon; rerun with --experimental')
     p.enter()
