@@ -186,3 +186,15 @@ Plan:
   that calls a runtime helper clobbers the STK scratch registers of a helper interrupted in main.
   overlay.py now saves/restores exactly the STK registers used by both sides inside the ISR. Result:
   open 309 words / 34 B vs vendor 337 / 39, but ~3x the cycles in that interrupt-heavy test (bigger ISR).
+
+## Web app: first end-to-end result (2026-12-14)
+* `toolchain/Dockerfile` cross-compiles SDCC for arm64 (an emulated build took hours; cross takes minutes).
+  arm64 output is byte-identical to amd64 and Windows.
+* `toolchain/make_bundle.sh` packs SDCC + the gputils/python3 debs + our tools/SDK (46 MB gz). Its
+  `install.sh` installs offline in a stock Debian trixie (apt with empty lists so it doesn't try the mirror).
+* **In unkernel** (npm `unkernel` 0.3.0, Debian image, under Node 26): install 84 s once, compiling
+  `examples/blink` 8 s, **HEX identical** to the native build (`web/unkernel_test.mjs`).
+* `web/fmdprog.mjs`: JS port of the programmer host with a WebSerial transport; passes the pin-level
+  simulator tests. `web/index.html` + `app.mjs` + `serve.mjs`: the page (not yet tried in a browser).
+* Next: pre-extract the debs (tar only, no dpkg in WASM) to cut the install; try the page in Chrome; keep the
+  installed system on unkernel's persistent data disk; VSCodium extension reusing `fmdprog.mjs`.

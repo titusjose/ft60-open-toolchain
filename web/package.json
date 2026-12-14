@@ -1,0 +1,8 @@
+{
+  "name": "ft60cc-web",
+  "private": true,
+  "type": "module",
+  "description": "Open FMD FT60F01X toolchain running in unkernel (Linux in WebAssembly)",
+  "scripts": { "test:unkernel": "node unkernel_test.mjs" },
+  "dependencies": { "unkernel": "0.3.0-261211-8c60aa6" }
+}

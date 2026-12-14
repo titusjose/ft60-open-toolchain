@@ -3,15 +3,23 @@
 # Builds for linux/amd64 and linux/arm64 (unkernel runs arm64 user space):
 #   docker build -t ft60cc toolchain
 #   docker buildx build --platform linux/arm64 -t ft60cc:arm64 --load toolchain
-FROM debian:trixie-slim AS build
+# The SDCC build stage always runs natively and cross-compiles for other targets (an emulated C++ build
+# takes hours); only the small runtime stage runs as the target architecture.
+FROM --platform=$BUILDPLATFORM debian:trixie-slim AS build
 ARG SDCC_VERSION=4.6.0
+ARG TARGETARCH
+ARG BUILDARCH
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential flex bison libboost-dev texinfo zlib1g-dev curl ca-certificates bzip2 \
+    && if [ "$TARGETARCH" != "$BUILDARCH" ]; then dpkg --add-architecture $TARGETARCH && apt-get update \
+         && apt-get install -y --no-install-recommends crossbuild-essential-$TARGETARCH zlib1g-dev:$TARGETARCH; fi \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 RUN curl -fsSL -o sdcc.tar.bz2 "https://downloads.sourceforge.net/project/sdcc/sdcc/${SDCC_VERSION}/sdcc-src-${SDCC_VERSION}.tar.bz2" \
     && tar xjf sdcc.tar.bz2 && rm sdcc.tar.bz2
-RUN cd sdcc-${SDCC_VERSION} && ./configure --prefix=/opt/sdcc \
+RUN case "$TARGETARCH" in amd64) T=x86_64-linux-gnu;; arm64) T=aarch64-linux-gnu;; *) T=;; esac; \
+    HOST=; if [ "$TARGETARCH" != "$BUILDARCH" ]; then HOST="--host=$T"; fi; \
+    cd sdcc-${SDCC_VERSION} && ./configure --prefix=/opt/sdcc $HOST \
         --disable-mcs51-port --disable-z80-port --disable-z180-port --disable-r2k-port --disable-r2ka-port \
         --disable-r3ka-port --disable-r4k-port --disable-r5k-port --disable-r6k-port --disable-sm83-port \
         --disable-tlcs90-port --disable-ez80_z80-port --disable-z80n-port --disable-r800-port \

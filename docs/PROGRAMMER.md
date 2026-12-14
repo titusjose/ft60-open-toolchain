@@ -101,8 +101,10 @@ User's IDE build `heloo.hex` (FT60F01X): 0x2000 0x0FD6, 0x2001 0x00FB, 0x2002 0x
 0x2004 0x0300, 0x2005 0x0101, 0x2006 0x3F08. The low bytes are UCFG0–3. Bits 11..8 of 0x2000–0x2003 hold the
 IDE's "ROM Checksum" (F055), one nibble per word. 0x2004–0x2006 look like ICID/marker words (the forum's MS81x
 HEX has the same shape; FCC HEX files in the IDE's testlib have chip-specific 0x0315/0x0317 at 0x2005). The
-checksum algorithm isn't known yet: `FMDUsbCom.dll` `CFMDHelper::CountCheckSum(uchar*, int)` is a plain byte
-sum over an unknown buffer. The datasheet defines UCFG as 8-bit, so the nibbles look informational (FMD's
+checksum is computed in `FMDIDE.exe` at 0x009CD450: a byte sum over the IDE's image buffer (`this+0x348`,
+length `[this+0x8548]`), plus the low bytes of UCFG0–2 (and UCFG3 for some chips; chip index 0 = FT60F01X takes
+the default path). Summing all 1024 words with 0x3FFF fill gives F40F for heloo.hex, not F055, so the buffer's
+range/fill is still unknown. More IDE-built HEX samples would settle it. The datasheet defines UCFG as 8-bit, so the nibbles look informational (FMD's
 writer displays them); we write them as given.
 
 ### Chip ID

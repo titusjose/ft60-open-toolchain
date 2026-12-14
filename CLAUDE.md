@@ -29,6 +29,9 @@ gputils 1.5.2; Python 3). Image `ft60cc`; `FMD_RUNNER=docker` makes difftest use
 byte-identical to the Windows SDCC 4.6 build. No libsdcc.lib needed: the generic-pointer helpers are ours
 (sdk/ft60f01x/rt/gptr*.asm). Debian's `sdcc` package has NO pic14 port. Don't use it.
 
+Web: `web/` (see web/README.md). `node web/unkernel_test.mjs` compiles blink inside unkernel (Linux-in-WASM)
+from the arm64 bundle and must print "HEX IDENTICAL". unkernel `exec` runs as `user` (use sudo).
+
 ## Build and test (run both test scripts after every change)
 ```sh
 MSYS_NO_PATHCONV=1 wsl -d Ubuntu-24.04 --cd /mnt/c/path/to/repo -- \
@@ -36,6 +39,7 @@ MSYS_NO_PATHCONV=1 wsl -d Ubuntu-24.04 --cd /mnt/c/path/to/repo -- \
 python tests/difftest.py            # vendor vs open on ~38 programs: correctness, words, RAM, cycles (~10 min)
 python tests/difftest.py --filter misc --only open --keep   # one program, keep build dirs
 python tests/rt_test.py             # arithmetic runtime unit tests (--exhaustive8: all 8-bit pairs)
+python tests/page_cross_test.py     # jump/RETLW tables straddling 0x100 (sweeps a filler; 27 placements)
 python tools/fmdconv.py --selftest  # 49 vendor-observed encodings
 ```
 Expected difftest result: everything `open: ok`. The only failures are **vendor** `*-addsub-logic`
@@ -122,8 +126,8 @@ Regenerate the header: `python tools/gen_sdcc_header.py D:/FMDIDE3.1.1.8/FMDCC/i
 1. **Hardware bring-up**: flash `examples/blink` (FMD programmer, `out/blink.hex`); then the flash
    read-back test in FMD-ISA.md to settle which encoding the silicon holds.
 2. Remaining size gap: `misc` program (switch tables/structs/pointers) 482 vs 390 words. That's SDCC codegen.
-3. Not covered by tests yet: float (SDCC's libsdcc float is IEEE and big), interrupts in the simulator
-   (fmdsim has no interrupt or timer model), call depth > 8, computed-goto switch tables across 256-word boundaries.
+3. Not covered by tests yet: float (SDCC's libsdcc float is IEEE and big), call depth > 8, timers other
+   than Timer0 in fmdsim. (Done: Timer0 + interrupts, tables across 0x100.)
 4. Web app (unkernel, Debian arm64 image + WebSerial) and VSCodium extension. First: build libsdcc's
    `_gptr*` helpers from source so nothing depends on the Windows SDCC install; test with SDCC 4.2.
 5. LLVM backend (`docs/ROADMAP.md`): model it on llvm-mos. Reuse ideas validated here: compiled stack

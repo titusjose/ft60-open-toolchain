@@ -1,0 +1,165 @@
+// fmdprog.mjs: host side of the open FMD FT60F01X programmer, for browsers (WebSerial), VSCodium and Node.
+// A line-for-line port of tools/fmdprog.py: sequences, area table and safety rules must stay identical.
+// Protocol sources: docs/PROGRAMMER.md (FMD's own driver, disassembled). Not yet confirmed on silicon.
+
+export const ENTER = "P0;M100;P1;M20;A10,22,1CA3;M80";
+export const AREAS = {           // name: [read mode, write mode, base]
+  flash: [0x20, 0x30, 0x0000],
+  ucfg: [0x21, 0x31, 0x2000],
+  fcfg: [0x25, 0x35, 0x2010],    // factory calibration / IDs: never erase or write
+  a2020: [0x26, 0x36, 0x2020],
+  a2030: [0x29, 0x39, 0x2030],
+  a2040: [0x22, 0x32, 0x2040],
+  a2050: [0x2a, 0x3a, 0x2050],
+};
+export const ERASABLE = new Set([0x30, 0x31, 0x32]);
+export const T_ERASE_MS = 50;
+export const T_PROG = "M2;U5";
+export const DEFAULT_UCFG = [0x00d6, 0x00fb, 0x00f3, 0x00ff];
+const MAX_LINE = 250;
+const h2 = (v) => v.toString(16).toUpperCase().padStart(2, "0");
+
+export const prep = (x) => `W0A,24;W09,1A;W08,${h2(x)};X06`;
+
+export function areaOf(addr) {
+  for (const [name, [rd, wr, base]] of Object.entries(AREAS))
+    if (addr >= base && addr < base + (name === "flash" ? 0x400 : 0x10)) return { name, rd, wr, base };
+  throw new Error(`address 0x${addr.toString(16)} is not in a known area`);
+}
+
+// transport: { writeLine(str): Promise, readLine(): Promise<string> }
+export class Programmer {
+  constructor(transport, { log = null } = {}) { this.t = transport; this.log = log; }
+
+  static async open(transport, { halfUs = 5, log = null } = {}) {
+    const p = new Programmer(transport, { log });
+    await p.run(`T${halfUs}`);
+    return p;
+  }
+
+  async run(script, raw = false) {
+    this.log?.(">> " + script);
+    await this.t.writeLine(script);
+    let resp = (await this.t.readLine()).trim();
+    while (resp.startsWith("fmdprog") && resp.endsWith("ready")) resp = (await this.t.readLine()).trim();
+    this.log?.("<< " + resp);
+    if (!resp.startsWith("OK")) throw new Error(`programmer: ${resp || "no reply"} (script: ${script.slice(0, 60)})`);
+    if (raw) return resp.slice(2).trim();
+    return resp.split(/\s+/).slice(1).map((x) => parseInt(x, 16));
+  }
+
+  async runSteps(steps) {
+    const out = [];
+    let line = "";
+    for (const st of steps) {
+      if (line && line.length + 1 + st.length > MAX_LINE) { out.push(...(await this.run(line))); line = ""; }
+      line = line ? `${line};${st}` : st;
+    }
+    if (line) out.push(...(await this.run(line)));
+    return out;
+  }
+
+  enter() { return this.run(ENTER); }
+  leave() { return this.run("P0"); }
+
+  async readWords(n, start = 0) {
+    await this.run(`W0A,20;X04;I${start}`);
+    return this.runSteps(Array(n).fill("Q"));
+  }
+
+  async readArea(addr, n) {
+    const a = areaOf(addr);
+    if (a.name === "flash") return this.readWords(n, addr);
+    await this.run(`X04;W0A,56;W0A,${h2(a.rd)};X04;I${addr - a.base}`);
+    return this.runSteps(Array(n).fill("Q"));
+  }
+
+  readConfig(n = 8) { return this.readArea(0x2000, n); }
+
+  async erase(mode = 0x30) {
+    if (!ERASABLE.has(mode)) throw new Error(`refusing to erase with mode 0x${mode.toString(16)}`);
+    await this.run(`W0A,20;${prep(8)};X04;W0A,${h2(mode)};X02;M${T_ERASE_MS};X07`);
+  }
+
+  async programArea(addr, words) {
+    const a = areaOf(addr);
+    if (a.name === "fcfg") throw new Error("refusing to write the factory calibration area");
+    await this.run(`X04;W0A,56;W0A,20;${prep(0)};X04;I${addr - a.base}`);
+    await this.runSteps(words.map((w) =>
+      `W0A,${h2(a.wr)};W09,${h2((w >> 7) & 0x7f)};W08,${h2(w & 0x7f)};X01;X06;${T_PROG};X07;X05`));
+  }
+
+  // Full write as `fmdprog.py write`: erase flash + UCFG, program, verify. Returns a report.
+  async write(flash, ucfg, { verify = true, progress = null } = {}) {
+    const n = Math.max(...flash.keys()) + 1;
+    const img = Array.from({ length: n }, (_, k) => flash.get(k) ?? 0x3fff);
+    await this.enter();
+    await this.erase(0x30); progress?.("erased flash");
+    await this.erase(0x31); progress?.("erased UCFG");
+    await this.programArea(0, img); progress?.(`programmed ${flash.size} words`);
+    await this.programArea(0x2000, ucfg); progress?.("programmed UCFG");
+    const rep = { words: flash.size, ucfg, flashOk: null, ucfgOk: null };
+    if (verify) {
+      await this.leave(); await this.enter();
+      const ws = await this.readWords(n);
+      rep.flashBad = [...flash].filter(([k, v]) => ws[k] !== v).map(([k]) => k);
+      rep.flashOk = rep.flashBad.length === 0;
+      const cf = await this.readConfig(4);
+      rep.ucfgOk = cf.every((x, i) => x === ucfg[i]);
+      rep.ucfgRead = cf;
+    }
+    await this.leave();
+    return rep;
+  }
+}
+
+// Intel HEX (ASCII or the UTF-16LE files FMD's IDE writes) -> Map<wordAddress, word>
+export function readIhex(data) {
+  let text = typeof data === "string" ? data : null;
+  if (text === null) {
+    const b = data instanceof Uint8Array ? data : new Uint8Array(data);
+    const utf16 = (b[0] === 0xff && b[1] === 0xfe) || (b.length > 1 && b[1] === 0);
+    text = new TextDecoder(utf16 ? "utf-16le" : "latin1").decode(b);
+  }
+  const bytes = new Map();
+  let upper = 0;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.replace(/^﻿/, "").trim();
+    if (!line.startsWith(":")) continue;
+    const rec = line.slice(1).match(/../g).map((x) => parseInt(x, 16));
+    const [len, ah, al, type] = rec;
+    if (type === 0) for (let i = 0; i < len; i++) bytes.set(upper + (ah << 8 | al) + i, rec[4 + i]);
+    else if (type === 4) upper = (rec[4] << 8 | rec[5]) << 16;
+    else if (type === 1) break;
+  }
+  const words = new Map();
+  for (const [a, v] of bytes) if (!(a & 1)) words.set(a >> 1, v | ((bytes.get(a + 1) ?? 0) << 8));
+  return words;
+}
+
+export const flashWords = (w) => new Map([...w].filter(([a]) => a < 0x400));
+export function ucfgWords(w) {
+  if ([0, 1, 2, 3].every((i) => w.has(0x2000 + i))) return [0, 1, 2, 3].map((i) => w.get(0x2000 + i) & 0x3fff);
+  return [...DEFAULT_UCFG];
+}
+
+// WebSerial transport (browser and VSCodium webviews).
+export async function webSerialTransport(port, baud = 115200) {
+  await port.open({ baudRate: baud });
+  const writer = port.writable.getWriter();
+  const reader = port.readable.pipeThrough(new TextDecoderStream()).getReader();
+  let buf = "";
+  return {
+    async writeLine(s) { await writer.write(new TextEncoder().encode(s + "\n")); },
+    async readLine() {
+      for (;;) {
+        const i = buf.indexOf("\n");
+        if (i >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); return l; }
+        const { value, done } = await reader.read();
+        if (done) { const l = buf; buf = ""; return l; }
+        buf += value;
+      }
+    },
+    async close() { reader.releaseLock(); writer.releaseLock(); await port.close(); },
+  };
+}

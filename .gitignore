@@ -6,3 +6,5 @@ __pycache__/
 programmer/firmware/ch32x033/.deps/
 programmer/firmware/ch32x033/build/
 tests/prog_sim/target_sim
+web/node_modules/
+toolchain/out/

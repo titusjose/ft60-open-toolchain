@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ft60cc: FT60F01X in the browser</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { color-scheme: light dark; --bg: #f7f7f5; --fg: #1d1d1b; --muted: #6b6b66; --line: #d8d8d2; --accent: #2f6f4f; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #161615; --fg: #ececea; --muted: #9a9a94; --line: #34342f; --accent: #7cc49d; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: var(--bg); color: var(--fg); }
+  header { padding: 14px 20px; border-bottom: 1px solid var(--line); display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0; }
+  header span { color: var(--muted); font-size: 13px; }
+  main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0; height: calc(100vh - 54px); }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; height: auto; } }
+  section { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
+  .bar { display: flex; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); align-items: center; flex-wrap: wrap; }
+  button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+  button:disabled { opacity: .45; cursor: default; }
+  textarea { flex: 1; min-height: 360px; border: 0; padding: 14px; resize: none; background: transparent; color: inherit;
+             font: 13px/1.45 ui-monospace, Consolas, monospace; tab-size: 4; outline: none; }
+  pre { flex: 1; margin: 0; padding: 14px; overflow: auto; font: 12.5px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; min-height: 200px; }
+  .status { color: var(--muted); font-size: 13px; margin-left: auto; }
+  label { font-size: 13px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ft60cc</h1>
+  <span>FMD FT60F01X C compiler (SDCC + open passes) running in Linux in your browser; flashing over WebSerial</span>
+</header>
+<main>
+  <section>
+    <div class="bar">
+      <button id="compile" class="primary" disabled>Compile</button>
+      <button id="download" disabled>Download .hex</button>
+      <span class="status" id="vmstatus">starting Linux…</span>
+    </div>
+    <textarea id="src" spellcheck="false"></textarea>
+  </section>
+  <section>
+    <div class="bar">
+      <button id="connect">Connect programmer</button>
+      <button id="ping" disabled>Read chip</button>
+      <button id="flash" disabled>Write chip</button>
+      <label><input type="checkbox" id="experimental"> allow write (not yet confirmed on silicon)</label>
+    </div>
+    <pre id="log"></pre>
+  </section>
+</main>
+<script type="importmap">{ "imports": { "unkernel": "./node_modules/unkernel/dist/web.mjs" } }</script>
+<script type="module" src="app.mjs"></script>
+</body>
+</html>
