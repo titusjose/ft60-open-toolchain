@@ -3,7 +3,9 @@
 Status (2026-12-14):
 * **Main board: CH32X033F8P6 USB-CDC programmer** (`programmer/firmware/ch32x033`). It builds with
   MounRiver's WCH GCC: ~10 KB flash, 5 KB RAM. The board design is below. It hasn't run on hardware yet.
-* Secondary: Arduino Nano sketch (`programmer/firmware/fmdprog/fmdprog.ino`), same engine. Not compiled here.
+* Secondary: Arduino sketch (`programmer/firmware/fmdprog/fmdprog.ino`), same engine, for an Arduino Nano (5 V:
+  D2 CLK, D3 DAT, D4 VDD) or an ESP32-S3 (3.3 V: GPIO4 CLK, GPIO5 DAT, GPIO6 VDD; critical sections via
+  portENTER_CRITICAL; either USB port). Board picked by `ARDUINO_ARCH_ESP32`.
 * Shared protocol engine: `programmer/firmware/fmdprog/fmdprog_core.h`. Host CLI: `tools/fmdprog.py`.
 * **Tested without hardware** by `tests/prog_sim/test_prog.py`: the real host tool + the real engine + a
   pin-level FT60F01X model (`tests/prog_sim/target_sim.c`). It covers entry, flash/UCFG/ID-area reads, full write
@@ -22,12 +24,12 @@ Status (2026-12-14):
 * **[DS]** FT60F01x datasheet Rev1.19. **[AN]** FMD MCU Application Note Rev1.1.
 
 ## Physical interface
-| Signal | FT60F011A-RB SOP-8 pin [DS fig. 1.5] | FMD-Link [VEN] | CH32X033 board | Arduino |
-|---|---|---|---|---|
-| ICSPCLK | 5 (PA0) | PA9 | PA0, pin 14 | D2 |
-| ICSPDAT | 3 (PA1), bidirectional | PA10 | PA1, pin 15 | D3 |
-| VDD (switched by programmer) | 1 | PC3 drives a switch | Q1/Q2 via PA4/PA5 | D4 direct |
-| GND | 8 (VSS) | | GND | GND |
+| Signal | FT60F011A-RB SOP-8 pin [DS fig. 1.5] | FMD-Link [VEN] | CH32X033 board | Arduino Nano | ESP32-S3 |
+|---|---|---|---|---|---|
+| ICSPCLK | 5 (PA0) | PA9 | PA0, pin 14 | D2 | GPIO4 |
+| ICSPDAT | 3 (PA1), bidirectional | PA10 | PA1, pin 15 | D3 | GPIO5 |
+| VDD (switched by programmer) | 1 | PC3 drives a switch | Q1/Q2 via PA4/PA5 | D4 direct | GPIO6 direct |
+| GND | 8 (VSS) | | GND | GND | GND |
 
 Other SOP-8 pins: 2 PA2/INT, 4 PA3/MCLRB, 6 PA5, 7 PA4/CLKO (FMD's writer uses it for Fosc calibration).
 SOT23-6 FT60F010A: 1 PA4/CLKO, 2 VSS, 3 PA1/ICSPDAT, 4 PA2, 5 VDD, 6 PA0/ICSPCLK. ICSP Fmax is 6 MHz [DS];
