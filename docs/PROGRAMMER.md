@@ -6,6 +6,10 @@ Status (2026-12-14):
 * Secondary: Arduino sketch (`programmer/firmware/fmdprog/fmdprog.ino`), same engine, for an Arduino Nano (5 V:
   D2 CLK, D3 DAT, D4 VDD) or an ESP32-S3 (3.3 V: GPIO4 CLK, GPIO5 DAT, GPIO6 VDD; critical sections via
   portENTER_CRITICAL; either USB port). Board picked by `ARDUINO_ARCH_ESP32`.
+* **First silicon contact (2026-12-14), ESP32-S3 at 3.3 V, new FT60F011A-RB:** entry + reads work with every timing
+  in `fmdprog.py probe` (VDD off 10 µs–20 ms, key gap 5 µs–5 ms, half bit 5/50 µs). Factory state: UCFG0 = 0x3FD8
+  (CPB off, MCLRE 0, PWRT off, WDT **on**), UCFG1–3 = 0x3FFF, flash all 0x3FFF. An earlier all-0x0000 read was a
+  wiring fault, not timing.
 * Shared protocol engine: `programmer/firmware/fmdprog/fmdprog_core.h`. Host CLI: `tools/fmdprog.py`.
 * **Tested without hardware** by `tests/prog_sim/test_prog.py`: the real host tool + the real engine + a
   pin-level FT60F01X model (`tests/prog_sim/target_sim.c`). It covers entry, flash/UCFG/ID-area reads, full write
