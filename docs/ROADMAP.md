@@ -194,7 +194,10 @@ Plan:
   `install.sh` installs offline in a stock Debian trixie (apt with empty lists so it doesn't try the mirror).
 * **In unkernel** (npm `unkernel` 0.3.0, Debian image, under Node 26): install 84 s once, compiling
   `examples/blink` 8 s, **HEX identical** to the native build (`web/unkernel_test.mjs`).
+* The bundle now ships the packages pre-extracted (+ compiled .pyc): install is one tar, 84 s -> 10 s; 51 MB gz.
 * `web/fmdprog.mjs`: JS port of the programmer host with a WebSerial transport; passes the pin-level
-  simulator tests. `web/index.html` + `app.mjs` + `serve.mjs`: the page (not yet tried in a browser).
-* Next: pre-extract the debs (tar only, no dpkg in WASM) to cut the install; try the page in Chrome; keep the
-  installed system on unkernel's persistent data disk; VSCodium extension reusing `fmdprog.mjs`.
+  simulator tests.
+* **In Chromium** (Playwright, `node web/serve.mjs`): page loads, Linux boots, toolchain installed in 11 s,
+  Compile of the editor's C in 8.6 s, HEX downloadable. WebSerial flashing is untested (needs the board).
+* Next: keep the installed system on unkernel's persistent data disk (skip the 11 s); trim Python's stdlib
+  from the bundle; VSCodium extension reusing `fmdprog.mjs`; hosting on a public origin.

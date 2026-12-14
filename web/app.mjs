@@ -19,11 +19,11 @@ void main(void) {
 $("src").value = localStorage.getItem("fmdcc.src") ?? BLINK;
 $("src").addEventListener("input", () => localStorage.setItem("fmdcc.src", $("src").value));
 
-let vm, work, hexText = null, prog = null;
+let vm, hexText = null, prog = null;
+const work = new MemoryFs();
 
 async function boot() {
   const t0 = performance.now();
-  work = new MemoryFs();
   vm = await createKernel({ distro: "assets/debian.erofs", mounts: { "/work": work } });
   $("vmstatus").textContent = "installing toolchain…";
   const r = await vm.exec("bash", ["-c",
