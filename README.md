@@ -52,8 +52,8 @@ python tests/rt_test.py                                 # arithmetic runtime uni
 ```
 
 The output HEX contains code only; set the option/config bits in the FMD programmer as with
-vendor-built HEX files. **Nothing here has been run on real silicon yet**: the first hardware test
-should be `examples/blink`.
+vendor-built HEX files. `examples/blink` has run on a real FT60F011A-RB
+(2026-12-14), written with the open programmer (`tools/fmdprog.py` + ESP32-S3 or CH32X033 firmware).
 
 Re-generate the SDK files from the vendor header (only register names, addresses and bit positions are extracted):
 

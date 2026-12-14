@@ -5,8 +5,9 @@ Goal: an open C toolchain for FMD **FT60F01X** (target part FT60F011A-RB, SOP-8,
 (Linux-in-WASM running aarch64 user space) **and in VSCodium**, with flashing through an open programmer
 (Arduino + WebSerial). Not "a unikernel": an earlier misreading. See docs/ROADMAP.md, "Web app and VSCodium". Today the
 working compiler is **SDCC (pic14) + our post-passes + gputils + opcode re-encoder**. It beats the
-vendor compiler on size and RAM and is within ~2% on speed, measured in simulation. **Nothing has
-run on real silicon yet**: that's the top open item.
+vendor compiler on size and RAM and is within ~2% on speed, measured in simulation. **First silicon run 2026-12-14**: `examples/blink` (Timer0 interrupt, ~1 Hz)
+built by the open toolchain, written by our own programmer (ESP32-S3), runs on a real FT60F011A-RB; blink
+period within ~1% of the 16 MHz / 4T prediction. So the FMD encoding in our HEX is what the silicon executes.
 
 Read first: `docs/FMD-ISA.md` (encoding + memory model), `docs/HARDWARE.md` (datasheet + full
 app-note facts, EEPROM rules, community claims), `docs/PROGRAMMER.md` (ICSP protocol decoded from FMD's
@@ -122,10 +123,10 @@ Regenerate the header: `python tools/gen_sdcc_header.py D:/FMDIDE3.1.1.8/FMDCC/i
   IDE checksum solved (`fmdprog.ide_checksum`). Open: which ID word FMD compares with a HEX, mode 0x56 meaning.
 
 ## Open items, in priority order
-0. **Programmer bring-up** on an Arduino Nano (user is building one): ping → config → read → compare,
-   then finish the RE items before any erase/write.
-1. **Hardware bring-up**: flash `examples/blink` (FMD programmer, `out/blink.hex`); then the flash
-   read-back test in FMD-ISA.md to settle which encoding the silicon holds.
+0. Done 2026-12-14: programmer (ESP32-S3 sketch) reads, erases, writes and verifies; blink runs.
+1. **More hardware checks**: EEPROM write/read, sleep/WDT, the difftest programs on silicon, the CH32X033
+   board, and whether a 1 µF target cap (DS recommends it for oscillator accuracy) still allows entry
+   with a longer VDD off-pulse (`probe` showed 1–20 ms off-pulses work).
 2. Remaining size gap: `misc` program (switch tables/structs/pointers) 482 vs 390 words. That's SDCC codegen.
 3. Not covered by tests yet: float (SDCC's libsdcc float is IEEE and big), call depth > 8, timers other
    than Timer0 in fmdsim. (Done: Timer0 + interrupts, tables across 0x100.)

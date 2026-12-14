@@ -14,7 +14,9 @@ Status (2026-12-14):
   FMD's high-byte check (0x01); word 0x201F (DEVID) = 0x1900.
 * **First write on silicon (2026-12-14):** `write examples/blink/out/blink.hex` (erase 0x30 + 0x31, program 98 words,
   UCFG 0AD6 0BFB 0FF3 04FF with IDE checksum nibbles) → flash verify OK, UCFG verify OK, `config` reads it back.
-  The erase/program sequences decoded from FMD's driver work as written.
+  The erase/program sequences decoded from FMD's driver work as written. The Timer0 blink then ran standalone:
+  30 periods in 30.14 s vs 30.47 s predicted (16 MHz, 4T, 31 × 65536 cycles per half period): ~1 %, within the
+  DS's ±1 % plus stopwatch error.
 * Shared protocol engine: `programmer/firmware/fmdprog/fmdprog_core.h`. Host CLI: `tools/fmdprog.py`.
 * **Tested without hardware** by `tests/prog_sim/test_prog.py`: the real host tool + the real engine + a
   pin-level FT60F01X model (`tests/prog_sim/target_sim.c`). It covers entry, flash/UCFG/ID-area reads, full write
