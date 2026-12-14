@@ -44,6 +44,12 @@ class FMDSim:
         self.ee_busy = 0
         self.ee_writes = []          # (addr, value) completed/started writes
         self.ee_violations = []      # datasheet rule violations seen
+        # Timer0 + interrupts (datasheet 8, 12): TMR0 counts instruction cycles through the OPTION
+        # prescaler (PSA=OPTION.3 -> 1:1, else 1:2^(PS+1)); overflow sets INTCON.T0IF; with GIE and an
+        # enabled source the CPU pushes PC, clears GIE and jumps to 0x004.
+        self.ram[0x81] = 0xFF        # OPTION reset value
+        self.presc = 0
+        self.interrupts = 0
 
     # -------- memory
     def phys(self, f):
@@ -206,13 +212,44 @@ class FMDSim:
             raise Halt(f'stack underflow at 0x{self.pc:04X}')
         return self.stack.pop()
 
+    def tick(self, n):
+        opt = self.ram[0x81]
+        if opt & 0x20:                                   # T0CS: external clock, not modelled
+            return
+        for _ in range(n):
+            if opt & 0x08:
+                inc = True
+            else:
+                self.presc += 1
+                inc = self.presc >= (2 << (opt & 7))
+                if inc:
+                    self.presc = 0
+            if inc:
+                self.ram[0x01] = (self.ram[0x01] + 1) & 0xFF
+                if self.ram[0x01] == 0:
+                    self.ram[0x0B] |= 0x04               # T0IF
+
+    def check_irq(self):
+        ic = self.ram[0x0B]
+        pending = (ic & 0x20 and ic & 0x04) or (ic & 0x10 and ic & 0x02) or (ic & 0x08 and ic & 0x01) or \
+                  (ic & 0x40 and self.ram[0x0C] & self.ram[0x8C])
+        if ic & 0x80 and pending:
+            self.push(self.pc)
+            self.ram[0x0B] &= ~0x80
+            self.pc = 0x004
+            self.cycles += 2
+            self.interrupts += 1
+
     def run(self, max_cycles=2_000_000):
         try:
             while self.cycles < max_cycles:
                 before = self.pc
+                c0 = self.cycles
                 self.step()
-                if self.pc == before:             # "goto $"
+                self.tick(self.cycles - c0)
+                if self.pc == before and not (self.ram[0x0B] & 0x80):   # "goto $" with interrupts off
                     return 'loop'
+                self.check_irq()
             return 'timeout'
         except Halt as h:
             return str(h)

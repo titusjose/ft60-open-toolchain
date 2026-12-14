@@ -180,3 +180,9 @@ Plan:
   temporary). Open toolchain: correct.
 * overlay.py fixes: const RETLW tables are no longer mistaken for function pointers (that had disabled
   frame sharing program-wide), and registers shared between inlined blocks are excluded before colouring.
+* **Interrupts**: fmdsim now models Timer0 (OPTION prescaler, T0IF) and interrupt dispatch (push PC,
+  clear GIE, jump to 0x004; RETI sets GIE). The new `interrupts` test (ISR doing multiplies while main does
+  mul/div) exposed a real hazard: SDCC's pic14 ISR prologue saves only W/STATUS/PCLATH/FSR, so an ISR
+  that calls a runtime helper clobbers the STK scratch registers of a helper interrupted in main.
+  overlay.py now saves/restores exactly the STK registers used by both sides inside the ISR. Result:
+  open 309 words / 34 B vs vendor 337 / 39, but ~3x the cycles in that interrupt-heavy test (bigger ISR).

@@ -559,8 +559,85 @@ def trim_sharebank(mods, rt_dir, cinit):
     return len(needed)
 
 
+def isr_save_stk(mods, rt_dir, ovl_path):
+    """SDCC's pic14 ISR prologue saves only W/STATUS/PCLATH/FSR. If the interrupt side (ISR + its callees,
+    runtime helpers included) uses STK scratch registers that the main side also uses, an interrupt in the
+    middle of e.g. a division corrupts it. Save/restore exactly those registers inside the ISR."""
+    rt = dict(LIBSDCC_STK)
+    rt.update(rt_usage(rt_dir) if rt_dir else {})
+    parsed = {m: parse_module(m) for m in mods}
+    owner, isr = {}, []
+    for m, (lines, blocks, decl) in parsed.items():
+        for bi, b in enumerate(blocks):
+            if b['instrs'] and all(x.op == 'RETLW' for x in b['instrs']):
+                continue
+            for nm in b['names']:
+                owner[nm] = (m, bi)
+            if re.search(r'\bcode\s+0x0*4\b', lines[b['start']]):
+                isr.append((m, bi))
+    if not isr or '_main' not in owner:
+        return 0
+
+    def usage(roots):
+        seen, todo, used = set(), list(roots), set()
+        while todo:
+            f = todo.pop()
+            if f in seen:
+                continue
+            seen.add(f)
+            m, bi = f
+            for x in parsed[m][1][bi]['instrs']:
+                used |= {r for r in STK_RE.findall(x.args) if r.startswith('STK')}
+                if x.op == 'CALL':
+                    t = x.args.split()[0]
+                    if t in owner:
+                        todo.append(owner[t])
+                    else:
+                        used |= rt.get(t, ALL_STK)
+        return used
+    shared = sorted(usage(isr) & usage([owner['_main']]))
+    if not shared:
+        return 0
+    m, bi = isr[0]
+    lines = parsed[m][0]
+    save_at = next((i for i, l in enumerate(lines) if re.match(r'\s+MOVWF\s+___sdcc_saved_fsr\b', l)), None)
+    rest_at = next((i for i, l in enumerate(lines) if re.match(r'\s+MOVF\s+___sdcc_saved_fsr\s*,\s*W', l)), None)
+    if save_at is None or rest_at is None:
+        print('overlay: ISR prologue/epilogue not recognised; STK registers NOT saved', file=sys.stderr)
+        return 0
+    if lines[rest_at - 1].strip().upper().startswith('BANKSEL'):
+        rest_at -= 1
+    saves = []
+    for k, r in enumerate(shared):
+        saves += [f'\tMOVF\t{r},W', f'\tMOVWF\t(__fmd_isr_save + {k})']
+    restores = []
+    for k, r in enumerate(shared):
+        restores += [f'\tMOVF\t(__fmd_isr_save + {k}),W', f'\tMOVWF\t{r}']
+    out = lines[:save_at + 1] + saves + lines[save_at + 1:rest_at] + restores + lines[rest_at:]
+    first = next(i for i, t in enumerate(out) if t.strip() and not t.startswith(';'))
+    out.insert(first, '\textern\t__fmd_isr_save')
+    open(m, 'w', newline='\n').write('\n'.join(out))
+    with open(ovl_path, 'a', newline='\n') as f:
+        f.write(f'\tglobal\t__fmd_isr_save\nfmd_isrsave\tudata\n__fmd_isr_save\tres\t{len(shared)}\n')
+    return len(shared)
+
+
 if __name__ == '__main__':
     main()
+    if True:
+        _mods = [a for a in sys.argv[2:] if not a.startswith('--') and a.endswith('.asm')]
+        _rt = sys.argv[sys.argv.index('--rt') + 1] if '--rt' in sys.argv else None
+        _mods = [x for x in _mods if x != _rt]
+        _ovl = sys.argv[1]
+        # the overlay file ends with "end": drop it, append the save area, re-add it
+        _txt = open(_ovl).read().rstrip()
+        if _txt.endswith('end'):
+            open(_ovl, 'w', newline='\n').write(_txt[:-3].rstrip() + '\n')
+        _n = isr_save_stk(_mods, _rt, _ovl)
+        with open(_ovl, 'a', newline='\n') as _f:
+            _f.write('\tend\n')
+        if _n and '--stats' in sys.argv:
+            print(f'overlay: ISR saves {_n} shared STK registers', file=sys.stderr)
     if '--rt' in sys.argv:
         mods = [a for a in sys.argv[2:] if not a.startswith('--') and a.endswith('.asm')]
         rt_dir = sys.argv[sys.argv.index('--rt') + 1]

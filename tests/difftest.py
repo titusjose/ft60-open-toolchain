@@ -18,10 +18,12 @@ PRELUDE = r'''
 #ifdef __SDCC
 #include <ft60f01x.h>
 #define HALT() __asm sleep __endasm
+#define ISR_FN void isr(void) __interrupt(0)
 #else
 #include "syscfg.h"
 #include "FT60F01X.h"
 #define HALT() __asm__("sleep")
+#define ISR_FN void interrupt ISR(void)
 #endif
 #include <stdint.h>
 #define LOG(x) (SOSCPRL = (x))
@@ -165,6 +167,41 @@ void main(void) {
   for (;;) ;
 }
 '''
+
+INTERRUPTS = PRELUDE + r"""
+volatile uint8_t ticks;
+volatile uint16_t isr_acc;
+volatile uint16_t va, vb;
+ISR_FN {
+  if (T0IF) {
+    T0IF = 0;
+    ticks++;
+    isr_acc = isr_acc * 3 + ticks;          /* ISR uses the multiply helper too */
+  }
+}
+void main(void) {
+  uint8_t i, bad = 0;
+  uint16_t v, k;
+  OPTION = 0x00;                            /* Timer0 on instruction clock, prescaler 1:2 */
+  T0IE = 1;
+  GIE = 1;
+  va = 1234; vb = 57;
+  for (i = 0; i < 40; i++) {                /* main-line mul/div while interrupts hit */
+    if ((uint16_t)(va * vb) != 4802u) bad = 1;
+    if ((uint16_t)(va / vb) != 21u) bad = 1;
+    if ((uint16_t)(va % vb) != 37u) bad = 1;
+  }
+  while (ticks < 6) ;
+  GIE = 0;
+  if (bad) LOG(1);
+  v = 0;
+  for (k = 1; k <= ticks; k++) v = v * 3 + k;
+  if (v != isr_acc) LOG(2);
+  LOG(0xFF);
+  HALT();
+  for (;;) ;
+}
+"""
 
 POINTERS = PRELUDE + r"""
 const uint8_t  rom8[4]  = { 0x11, 0x22, 0x33, 0x44 };
@@ -336,6 +373,7 @@ def build_vendor(csrc, wd):
 def run(words):
     sim = FMDSim(words)
     why = sim.run(3_000_000)
+    run.interrupts = sim.interrupts
     if sim.ee_violations:
         why = '; '.join(sorted(set(sim.ee_violations)))
     return why, sim.log, sim.cycles
@@ -361,6 +399,7 @@ def main():
     progs.append(('bench-mac16', BENCH_MAC, ['mac']))
     progs.append(('calls-ram', CALLS.replace('EXPECT', str(calls_expect(9)) + 'u'), ['call chain']))
     progs.append(('eeprom', EEPROM, ['write/read 0x10', 'write/read 0x13', 'init 0xAA']))
+    progs.append(('interrupts', INTERRUPTS, ['main mul/div under interrupts', 'isr result']))
     progs.append(('pointers', POINTERS, ['rom8', 'ram8', 'rom16', 'ram16', 'rom32', 'ram32', 'ptr->rom', 'ptr->ram']))
     progs.append(('init-data', INIT, ['init u8', 'init u16', 'init array', 'zeroed bss']))
     progs.append(('misc', MISC, ['switch', 'rom table', 'args', 'pointer fill', 'struct', 'ptr', 'bits', 'sign']))
