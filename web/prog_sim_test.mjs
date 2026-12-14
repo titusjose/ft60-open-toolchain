@@ -33,6 +33,8 @@ const pattern = (i) => (i * 0x1235 + 0x0101) & 0x3fff;
   check("read 64 words", ws.every((w, i) => w === pattern(i)), ws.slice(0, 4).join(","));
   const cf = await p.readConfig(4);
   check("read UCFG", cf.join() === [0x0fd6, 0x00fb, 0x05f3, 0x05ff].join(), cf.map((x) => x.toString(16)).join());
+  const ee = await p.readEeprom();
+  check("read EEPROM (256 bytes)", ee.length === 256 && ee.every((x, i) => x === ((i * 7 + 1) & 0xff)), ee.slice(0, 4).join(","));
   await p.leave();
   const [rc, err] = await t.close();
   check("no protocol errors", rc === 0, err);

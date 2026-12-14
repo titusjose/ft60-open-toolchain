@@ -3,24 +3,82 @@ import { Programmer, readIhex, flashWords, ucfgWords, webSerialTransport } from 
 
 const $ = (id) => document.getElementById(id);
 const log = (s) => { $("log").textContent += s + "\n"; $("log").scrollTop = 1e9; };
-const BLINK = `#include <ft60f01x.h>
+const hx4 = (a) => a.map((x) => x.toString(16).toUpperCase().padStart(4, "0")).join(" ");
+const hx2 = (a) => a.map((x) => x.toString(16).toUpperCase().padStart(2, "0")).join(" ");
 
-/* PA2 toggles about every 0.1 s at the default 16 MHz/2 clock. */
-static void delay(unsigned int n) { while (n--) { __asm nop __endasm; } }
+// examples/blink/main.c: ~1 Hz on PA2 from the Timer0 interrupt (verified on an FT60F011A-RB)
+const BLINK = `/* Blink PA2 at ~1 Hz on an FT60F01X, timed by the Timer0 interrupt. Built with the open toolchain.
+ * 16 MHz internal oscillator, 4 clocks per instruction -> 4 MHz instruction rate. Timer0 with the
+ * 1:256 prescaler overflows every 256 * 256 = 65536 cycles = 16.384 ms; 31 overflows = 508 ms. */
+#include <ft60f01x.h>
 
-void main(void) {
-    TRISA = 0xFB;            /* PA2 output */
+#define TICKS_PER_HALF_PERIOD 31
+
+static volatile uint8_t ticks;
+
+void isr(void) __interrupt(0)
+{
+    if (T0IF) {
+        T0IF = 0;
+        ticks++;
+    }
+}
+
+void main(void)
+{
+    uint8_t start;
+
+    OSCCON = 0x71;      /* internal oscillator, IRCF = 111: 16 MHz */
+    TRISA = 0x00;       /* PORTA all outputs */
+    PORTA = 0x00;
+    OPTION = 0x07;      /* Timer0 on the instruction clock, prescaler 1:256 */
+    T0IE = 1;
+    GIE = 1;
+
     for (;;) {
         PA2 = !PA2;
-        delay(20000);
+        start = ticks;
+        while ((uint8_t)(ticks - start) < TICKS_PER_HALF_PERIOD)
+            ;
     }
 }
 `;
-$("src").value = localStorage.getItem("fmdcc.src") ?? BLINK;
-$("src").addEventListener("input", () => localStorage.setItem("fmdcc.src", $("src").value));
+const SRC_KEY = "fmdcc.src.v2";          // v1 held an older blink that toggled far too fast
+$("src").value = localStorage.getItem(SRC_KEY) ?? BLINK;
+$("src").addEventListener("input", () => localStorage.setItem(SRC_KEY, $("src").value));
+$("example").onclick = () => { if (confirm("Replace the editor contents with the blink example?")) {
+  $("src").value = BLINK; localStorage.setItem(SRC_KEY, BLINK); } };
 
-let vm, hexText = null, prog = null;
+let vm, hexText = null, hexName = "", prog = null, port = null, busy = false;
 const work = new MemoryFs();
+
+function setHex(text, name) {
+  hexText = text; hexName = name;
+  const w = readIhex(text);
+  $("hexinfo").textContent = `${name}: ${flashWords(w).size} words`;
+  $("download").disabled = false;
+  refresh();
+}
+
+function refresh() {
+  const c = !!prog && !busy;
+  $("ping").disabled = !c; $("eeread").disabled = !c; $("flash").disabled = !c || !hexText;
+  $("connect").textContent = prog ? "Disconnect" : "Connect programmer";
+  $("connect").disabled = busy;
+}
+
+// run one programmer operation at a time; errors go to the log
+async function withProg(what, fn) {
+  if (busy) return;
+  busy = true; refresh();
+  const t0 = performance.now();
+  try { await fn(); log(`${what}: done in ${((performance.now() - t0) / 1000).toFixed(1)} s`); }
+  catch (e) {
+    log(`${what} FAILED: ${e.message}`);
+    try { await prog?.leave(); } catch {}
+  }
+  finally { busy = false; refresh(); }
+}
 
 async function boot() {
   const t0 = performance.now();
@@ -49,42 +107,76 @@ $("compile").onclick = async () => {
     "PATH=/opt/sdcc/bin:$PATH bash scripts/ft60cc.sh -o out/app src/main.c && cp out/app.hex /work/app.hex"]);
   log(`$ ft60cc main.c   (${((performance.now() - t0) / 1000).toFixed(1)} s)`);
   log((r.stdout + r.stderr).trim());
-  if (r.exitCode === 0) {
-    hexText = work.readText("/app.hex");
-    $("download").disabled = false;
-    $("flash").disabled = !prog;
-  }
+  if (r.exitCode === 0) setHex(work.readText("/app.hex"), "app.hex (compiled)");
   $("compile").disabled = false;
 };
 
 $("download").onclick = () => {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([hexText], { type: "text/plain" }));
-  a.download = "app.hex"; a.click();
+  a.download = hexName.startsWith("app.hex") ? "app.hex" : hexName; a.click();
+};
+
+$("openhex").onclick = () => $("hexfile").click();
+$("hexfile").onchange = async () => {
+  const f = $("hexfile").files[0];
+  if (!f) return;
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  const utf16 = (bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes.length > 1 && bytes[1] === 0);
+  setHex(new TextDecoder(utf16 ? "utf-16le" : "latin1").decode(bytes), f.name);   // FMD IDE HEX is UTF-16
+  log(`opened ${f.name}`);
+  $("hexfile").value = "";
 };
 
 $("connect").onclick = async () => {
+  if (prog) {
+    try { await prog.t.close(); } catch {}
+    prog = null; port = null; log("disconnected"); refresh(); return;
+  }
   if (!("serial" in navigator)) { log("WebSerial is not available in this browser (use Chrome or Edge)."); return; }
-  const port = await navigator.serial.requestPort();
-  prog = await Programmer.open(await webSerialTransport(port));
-  log("programmer: " + await prog.run("?", true));
-  $("ping").disabled = false; $("flash").disabled = !hexText;
+  try { port = await navigator.serial.requestPort(); } catch { return; }     // user cancelled the picker
+  busy = true; refresh();
+  try {
+    log("connecting (waiting 2 s: many boards reset when the port opens)…");
+    const t = await webSerialTransport(port);
+    try { prog = await Programmer.open(t, { settleMs: 2000 }); }
+    catch (e) { await t.close().catch(() => {}); throw e; }
+    log("programmer: " + await prog.run("?", true));
+  } catch (e) {
+    log(`connect FAILED: ${e.message}. Close other programs using the port (Arduino serial monitor, fmdprog.py).`);
+    prog = null;
+  } finally { busy = false; refresh(); }
 };
 
-$("ping").onclick = async () => {
+$("ping").onclick = () => withProg("read chip", async () => {
   await prog.enter();
   const ws = await prog.readWords(8), cf = await prog.readConfig(4), id = await prog.readArea(0x2010, 16);
   await prog.leave();
-  const hx = (a) => a.map((x) => x.toString(16).toUpperCase().padStart(4, "0")).join(" ");
-  log("flash 0000: " + hx(ws)); log("UCFG  2000: " + hx(cf)); log("ID    2010: " + hx(id));
-  if (ws.every((x) => x === 0x3fff)) log("flash reads 3FFF: blank chip, or not in programming mode (check the ID row)");
-};
+  log("flash 0000: " + hx4(ws)); log("UCFG  2000: " + hx4(cf)); log("ID    2010: " + hx4(id.slice(0, 8)));
+  log("      2018: " + hx4(id.slice(8)));
+  if (id.every((x) => x === 0)) log("all 0000: the chip does not answer. Check wiring (pin 5 clock, pin 3 data, pin 1 VDD, pin 8 GND).");
+  else if (ws.every((x) => x === 0x3fff)) log("flash reads 3FFF: blank (erased) chip");
+});
 
-$("flash").onclick = async () => {
-  if (!$("experimental").checked) { log("Tick 'allow write' first: the write sequence follows FMD's driver but is not yet confirmed on silicon."); return; }
+$("eeread").onclick = () => withProg("read EEPROM", async () => {
+  await prog.enter();
+  const ee = await prog.readEeprom(0, 256);
+  await prog.leave();
+  for (let i = 0; i < 256; i += 16) log(`EE ${i.toString(16).toUpperCase().padStart(2, "0")}: ` + hx2(ee.slice(i, i + 16)));
+});
+
+$("flash").onclick = () => {
   const w = readIhex(hexText);
-  const rep = await prog.write(flashWords(w), ucfgWords(w), { progress: log });
-  log(rep.flashOk && rep.ucfgOk ? "verify OK" : "VERIFY FAILED: " + JSON.stringify(rep));
+  const flash = flashWords(w), ucfg = ucfgWords(w);
+  if (!flash.size) { log("the HEX file has no program words"); return; }
+  if (!confirm(`Erase the chip and write ${hexName} (${flash.size} words)?\nThe EEPROM and the factory calibration are kept.`)) return;
+  return withProg("write chip", async () => {
+    log(`writing ${hexName}: ${flash.size} words, UCFG ${hx4(ucfg)}`);
+    const rep = await prog.write(flash, ucfg, { progress: (s) => log("  " + s) });
+    if (rep.flashOk && rep.ucfgOk) log("verify OK: unplug the programmer (or keep it) and power the chip");
+    else log(`VERIFY FAILED: flash bad at ${rep.flashBad?.slice(0, 8).map((a) => "0x" + a.toString(16)).join(" ")}; UCFG read ${hx4(rep.ucfgRead ?? [])}`);
+  });
 };
 
+refresh();
 preloadBundle().then(boot).catch((e) => { $("vmstatus").textContent = "failed: " + e.message; log(String(e.stack || e)); });

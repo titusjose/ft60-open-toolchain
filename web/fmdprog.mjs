@@ -1,6 +1,7 @@
 // fmdprog.mjs: host side of the open FMD FT60F01X programmer, for browsers (WebSerial), VSCodium and Node.
 // A line-for-line port of tools/fmdprog.py: sequences, area table and safety rules must stay identical.
-// Protocol sources: docs/PROGRAMMER.md (FMD's own driver, disassembled). Not yet confirmed on silicon.
+// Protocol sources: docs/PROGRAMMER.md (FMD's own driver, disassembled). Confirmed on silicon 2026-12-14
+// (FT60F011A-RB, ESP32-S3 programmer): entry, reads, erase, write, verify, EEPROM read.
 
 export const ENTER = "P0;M100;P1;M20;A10,22,1CA3;M80";
 export const AREAS = {           // name: [read mode, write mode, base]
@@ -31,8 +32,11 @@ export function areaOf(addr) {
 export class Programmer {
   constructor(transport, { log = null } = {}) { this.t = transport; this.log = log; }
 
-  static async open(transport, { halfUs = 5, log = null } = {}) {
+  // settleMs: boards that reset when the port opens (Arduino, ESP32 dev boards with a USB-UART chip)
+  // need about 2 s before they listen; the Python tool waits the same.
+  static async open(transport, { halfUs = 5, log = null, settleMs = 0 } = {}) {
     const p = new Programmer(transport, { log });
+    if (settleMs) { await new Promise((r) => setTimeout(r, settleMs)); await transport.drain?.(); }
     await p.run(`T${halfUs}`);
     return p;
   }
@@ -75,6 +79,12 @@ export class Programmer {
   }
 
   readConfig(n = 8) { return this.readArea(0x2000, n); }
+
+  // [VEN] 0x0800E068: mode(0x23); per byte: wr09(addr); cmd01; read 0C (8 bits)
+  async readEeprom(start = 0, n = 256) {
+    await this.run("W0A,23");
+    return this.runSteps(Array.from({ length: n }, (_, i) => `W09,${h2((start + i) & 0xff)};X01;R0C`));
+  }
 
   async erase(mode = 0x30) {
     if (!ERASABLE.has(mode)) throw new Error(`refusing to erase with mode 0x${mode.toString(16)}`);
@@ -157,23 +167,36 @@ export function ucfgWords(w) {
   return withChecksum(flashWords(w), DEFAULT_UCFG);
 }
 
-// WebSerial transport (browser and VSCodium webviews).
-export async function webSerialTransport(port, baud = 115200) {
+// WebSerial transport (browser and VSCodium webviews). readLine gives up after timeoutMs so a lost reply
+// (programmer reset, wrong port) surfaces as an error instead of a hang. The longest single script line
+// (erase: 50 ms, a line of program steps: ~20 words x 2 ms) answers well within the default.
+export async function webSerialTransport(port, { baud = 115200, timeoutMs = 5000 } = {}) {
   await port.open({ baudRate: baud });
   const writer = port.writable.getWriter();
   const reader = port.readable.pipeThrough(new TextDecoderStream()).getReader();
-  let buf = "";
+  let buf = "", pending = null;
+  const sleep = (ms) => new Promise((r) => setTimeout(() => r(null), ms));
+  async function more(ms) {                       // one read, kept across timeouts so no data is lost
+    pending ??= reader.read();
+    const r = await Promise.race([pending, sleep(ms)]);
+    if (r === null) return false;
+    pending = null;
+    if (r.done) throw new Error("serial port closed");
+    buf += r.value;
+    return true;
+  }
   return {
     async writeLine(s) { await writer.write(new TextEncoder().encode(s + "\n")); },
     async readLine() {
+      const t0 = Date.now();
       for (;;) {
         const i = buf.indexOf("\n");
-        if (i >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); return l; }
-        const { value, done } = await reader.read();
-        if (done) { const l = buf; buf = ""; return l; }
-        buf += value;
+        if (i >= 0) { const l = buf.slice(0, i).replace(/\r$/, ""); buf = buf.slice(i + 1); return l; }
+        const left = timeoutMs - (Date.now() - t0);
+        if (left <= 0 || !(await more(left))) throw new Error(`no reply from the programmer within ${timeoutMs / 1000} s`);
       }
     },
-    async close() { reader.releaseLock(); writer.releaseLock(); await port.close(); },
+    async drain() { while (await more(100)) ; buf = ""; },  // drop the boot banner and any noise
+    async close() { try { await reader.cancel(); } catch {} reader.releaseLock(); writer.releaseLock(); await port.close(); },
   };
 }

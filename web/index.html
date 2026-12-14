@@ -36,6 +36,9 @@
     <div class="bar">
       <button id="compile" class="primary" disabled>Compile</button>
       <button id="download" disabled>Download .hex</button>
+      <button id="openhex">Open .hex…</button>
+      <input type="file" id="hexfile" accept=".hex,.HEX" hidden>
+      <button id="example">Blink example</button>
       <span class="status" id="vmstatus">starting Linux…</span>
     </div>
     <textarea id="src" spellcheck="false"></textarea>
@@ -44,8 +47,9 @@
     <div class="bar">
       <button id="connect">Connect programmer</button>
       <button id="ping" disabled>Read chip</button>
-      <button id="flash" disabled>Write chip</button>
-      <label><input type="checkbox" id="experimental"> allow write (not yet confirmed on silicon)</label>
+      <button id="eeread" disabled>Read EEPROM</button>
+      <button id="flash" class="primary" disabled>Write chip</button>
+      <span class="status" id="hexinfo">no HEX yet</span>
     </div>
     <pre id="log"></pre>
   </section>
