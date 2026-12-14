@@ -60,3 +60,9 @@ Re-generate the SDK files from the vendor header (only register names, addresses
 ```sh
 python tools/gen_sdcc_header.py "D:/FMDIDE3.1.1.8/FMDCC/include/FT60F01X.h" FT60F01X sdk/ft60f01x
 ```
+
+## License
+MIT (see `LICENSE`) for the code in this repository. Not included and under their own licenses: SDCC and
+gputils (GPL; `toolchain/Dockerfile` builds them from upstream source, so a distributed toolchain image or
+`toolchain/out` bundle must follow their terms), the unkernel npm package, and FMD's IDE/compiler/datasheets
+(proprietary; never copied here; only register names, addresses and bit positions are extracted).
