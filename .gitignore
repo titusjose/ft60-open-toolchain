@@ -1,0 +1,8 @@
+out/
+build/
+tests/fmdtest_*/
+__pycache__/
+*.pyc
+programmer/firmware/ch32x033/.deps/
+programmer/firmware/ch32x033/build/
+tests/prog_sim/target_sim

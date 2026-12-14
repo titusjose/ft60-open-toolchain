@@ -1,0 +1,18 @@
+# SDCC pic14 device description for FMD FT60F01X (FT60F010A/011A/012A/013A).
+# Memory map from FMDCC/dat/fmdcc.ini [FT60F01X]:
+#   ROMSIZE=0x400 words, BANKS=2, EEPROM 256 bytes (datasheet Rev1.19).
+#   Datasheet 2.1.2: ALL of 0x40-0x7F is also visible at 0xC0-0xFF (fmdcc.ini only lists 70-7F as common).
+#   We keep SDCC's view conservative (bank 0 + 70-7F shared); tools/bankopt.py removes the bank switches.
+# Core SFRs INDF/PCL/STATUS/FSR/PCLATH/INTCON are visible from both banks (as on PIC14).
+
+processor ft60f01x
+	program		1K
+	data		64
+	eeprom		256
+	io		6
+	maxram		0xff
+	bankmsk		0x80
+	config		0x2007
+	regmap		0x80 0x00 0x02 0x03 0x04 0x0a 0x0b
+	memmap		0x0040 0x006f 0x000
+	memmap		0x0070 0x007f 0x080

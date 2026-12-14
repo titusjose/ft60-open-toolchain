@@ -1,0 +1,126 @@
+# re-fmd-compiler: handoff notes for future sessions
+
+Goal: an open C toolchain for FMD **FT60F01X** (target part FT60F011A-RB, SOP-8, 1K words ROM,
+64 B RAM, 256 B EEPROM). End goal: the open compiler running **in a standalone web app on unkernel.dev**
+(Linux-in-WASM running aarch64 user space) **and in VSCodium**, with flashing through an open programmer
+(Arduino + WebSerial). Not "a unikernel": an earlier misreading. See docs/ROADMAP.md, "Web app and VSCodium". Today the
+working compiler is **SDCC (pic14) + our post-passes + gputils + opcode re-encoder**. It beats the
+vendor compiler on size and RAM and is within ~2% on speed, measured in simulation. **Nothing has
+run on real silicon yet**: that's the top open item.
+
+Read first: `docs/FMD-ISA.md` (encoding + memory model), `docs/HARDWARE.md` (datasheet + full
+app-note facts, EEPROM rules, community claims), `docs/PROGRAMMER.md` (ICSP protocol decoded from FMD's
+own driver; the open programmer), `docs/ROADMAP.md` (history, numbers, web/VSCodium + LLVM plan).
+
+## Environment (Windows host)
+* Vendor IDE: `D:\FMDIDE3.1.1.8` (`FMDCC\bin\clang.exe`, `lld.exe`; headers/ini in `FMDCC\`). Not redistributable.
+* Windows SDCC 4.6 at `D:\Program Files\SDCC` (has the pic14 libs Ubuntu strips). Python 3.7 at `python`.
+* WSL `Ubuntu-24.04`, **no passwordless sudo**. gputils comes from Ubuntu .debs unpacked into
+  `~/fmdtc/root` (`scripts/wsl_fetch_tools.sh`).
+* From Git Bash, call WSL as `MSYS_NO_PATHCONV=1 wsl -d Ubuntu-24.04 --cd /mnt/c/... -- bash script.sh`.
+  Put anything non-trivial in a script file: inline quoting gets mangled.
+* Datasheet/app-note PDFs are in a local folder outside the repo (not redistributable) (C708769.pdf, "MCU Application Note.pdf").
+  The app note was read in full on 2026-12-13; its relevant items are in docs/HARDWARE.md.
+  Text extraction works with PyPDF2==2.12.1 (newer pypdf needs Python ≥3.8).
+
+## Build and test (run both test scripts after every change)
+```sh
+MSYS_NO_PATHCONV=1 wsl -d Ubuntu-24.04 --cd /mnt/c/path/to/repo -- \
+    bash scripts/ft60cc.sh -o examples/blink/out/blink examples/blink/main.c   # FMD_VERBOSE=1 / FMD_NOOPT=1
+python tests/difftest.py            # vendor vs open on ~38 programs: correctness, words, RAM, cycles (~10 min)
+python tests/difftest.py --filter misc --only open --keep   # one program, keep build dirs
+python tests/rt_test.py             # arithmetic runtime unit tests (--exhaustive8: all 8-bit pairs)
+python tools/fmdconv.py --selftest  # 49 vendor-observed encodings
+```
+Expected difftest result: everything `open: ok`. The only failures are **vendor** `*-addsub-logic`
+(the known vendor miscompile below). Baseline totals (vendor = 100%): code ~95%, RAM ~76%, cycles ~102%.
+
+## Pipeline (`scripts/ft60cc.sh`)
+`sdcc -mpic14 -pft60f01x -I sdk/ft60f01x -S` per C file (custom device in `sdk/ft60f01x/pic14devices.txt`;
+`list p=` rewritten to 16f684 for gpasm) → whole-program passes on the .asm files:
+1. `tools/peephole.py`: drop SDCC's reversed loop for negative shift counts (UB in C).
+2. `tools/initgen.py`: idata → straight-line `movlw/movwf` init (if smaller than the `_cinit` table);
+   ≤7 zero-init bytes → `CLRF`s instead of the 64-byte clear loop (writes `fmd_init.inc`, `fmd_crt0.def`).
+3. `tools/overlay.py`: compiled-stack RAM sharing (liveness colouring per function, frame placement
+   over the call graph, ISR tree separate), dead-store/reload removal, copy coalescing, trimming
+   SDCC's 16-byte shared STK block to what's used (needs STK usage of every called runtime routine:
+   parsed from `sdk/ft60f01x/rt/*.asm`, plus the `LIBSDCC_STK` table for libsdcc `_gptr*`).
+4. `tools/bankopt.py`: BANKSEL data-flow removal. RAM is common to both banks; only SFRs need a bank.
+→ gpasm (`-p p16f684`) → `sdk/ft60f01x/crt0.asm` + `libfmdrt.lib` (from `sdk/ft60f01x/rt/*.asm`) +
+SDCC `libsdcc.lib` → gplink with `sdk/ft60f01x/ft60f01x.lkr` → `tools/fmdconv.py` (PIC14→FMD words).
+Outputs: `out/<n>.hex` (FMD encoding, same format as vendor HEX) and `out/build/<n>.pic14.hex`.
+
+## Key facts (verified)
+* **ISA**: PIC14 semantics, permuted opcodes (table in FMD-ISA.md; also confirmed from the IDE's own
+  assembler at FMDIDE.exe VA 0x009CFA00). Extra names: STTMD=option (0x0003), CTLIO k=tris (0x000k).
+  SUBWI k = k−W; C=1 means no borrow (same as PIC).
+* **SDCC pic14 calling convention**: args concatenated MSB-first into W, STK00, STK01…; result MSB in
+  W, rest in STK00…  8-bit helpers (`__muluchar`, `__divschar`…) return a 16-bit int. Callees may
+  clobber all STKxx. STK00 is at 0x7F downward. WSAVE/SSAVE/PSAVE exist only for ISR context.
+* **Memory**: all GPR 0x40–0x7F mirrored at 0xC0–0xFF; config UCFG0–2 at 0x2000–0x2002 (not 0x2007);
+  EEPROM 256 B; PC 10-bit; STATUS b7:6 unimplemented. `fmdcc.ini` is wrong/conservative on three of these.
+* **Vendor toolchain invocation** (copied from the IDE log): `clang -cc1 -triple fmd16 -x c -std=c89 -fno-signed-char
+  -fmd-extensions -fno-caret-diagnostics -D _FMDCC_=1 -fmdarch=0 -fmdcid 0 -chip FT60F01X -D _FT60F01X
+  -I FMDCC/include -g -emit-obj`; link `lld -flavor fmd16 -g -chip FT60F01X -hex X.HEX -map X.MAP x.o`
+  (lld picks the runtime lib itself; for FT60F01X that is `fmdcc-stdlib-sp*.a`, while `sz*` is another family).
+  lld writes the map + "Memory Summary" **only if an `.PRJ` file exists** in the cwd; it also writes
+  `linkerDebug.log` (call paths, per-function frame sizes = their compiled stack). Under `-std=c89`
+  use `__asm__("...")`: plain `asm(...)` becomes a call to an undefined function.
+* **Vendor bug**: value-materialised compares (`x = (a == b)`, `<`, `>=`) emit `LDWI #0` in the .s but
+  `NOP` in the object, so x is always 1. It reproduces with IDE flags. Don't "fix" difftest for it.
+* Vendor FMDCC = clang 3.7 Debug build, backend `lib/Target/FMD16` (FrameLowering, CStackInfo,
+  passes "Tempvar/Inst/Memsel Optimizer"), custom object format "FMD16", links with bank/page relocs.
+  FMD's IDE also supports SDCC (`sdcc -mpic14 -p16f684`, `gpasm`, `gplink libsdcc.lib`), with a
+  separate FMD SDCC kit we don't have.
+
+## Gotchas learned the hard way
+* Windows Python 3.7 defaults to cp1252: always `open(..., encoding='utf-8')` when rewriting docs. A failed
+  write truncated docs/PROGRAMMER.md to 0 bytes once, and there's no git repo to restore from.
+* Thumb leaf functions have no `push` prologue; scan linearly (tools/re_fmdlink/sweep_stores.py) or you'll miss
+  constant-initialisation code (that's how the area mode table was found).
+* gpasm: `OPTION`, `PAGE` etc. are reserved, so keep them out of the `.inc`. Generated asm needs
+  `radix dec` (gpasm defaults to hex: `res 13` = 19 bytes).
+* SDCC emits `PAGESEL $` after every call: `$` there is not a relative jump. Passes that skip
+  "`$`-sections" must ignore PAGESEL/BANKSEL, or they silently skip every function that makes calls.
+* `BANKSEL r0x..` is not a use of the register (overlay liveness).
+* Never delete an instruction directly after a skip (BTFSC/BTFSS/DECFSZ/INCFSZ).
+* Only compiler temporaries (r0x…) may get dead-store/reload removal; user globals and SFRs can be volatile.
+* SDCC inlines single-use static functions into the caller's pBlock (`PAGESEL _f` then `_f:` label).
+* `gplib -x` member extraction doesn't work here. Read the map instead.
+* The vendor HEX is UTF-16LE; `read_ihex` handles both.
+
+## Repo map
+`tools/` (fmdconv, fmddis, fmdsim [core + EEPROM model], pic14dis, gen_sdcc_header, bankopt, overlay,
+initgen, peephole, fmd_vendor [drives vendor tools], sweep*.py [ISA RE], re_ide.py [FMDIDE.exe RE;
+needs capstone+pefile]) · `sdk/ft60f01x/` (device txt, generated header/.c/.inc, lkr, crt0.asm,
+eeprom.h, rt/*.asm runtime) · `tests/` (difftest.py, rt_test.py) · `examples/blink` · `docs/`.
+Regenerate the header: `python tools/gen_sdcc_header.py D:/FMDIDE3.1.1.8/FMDCC/include/FT60F01X.h FT60F01X sdk/ft60f01x`.
+
+## Programmer (docs/PROGRAMMER.md)
+* Main board: user is building a **CH32X033F8P6 USB-CDC programmer**. Firmware in `programmer/firmware/ch32x033`
+  (`python .../build.py` uses MounRiver's `riscv-wch-elf-gcc` 12 + WCH SDK zip + openwch/ch32x035 SimulateCDC
+  stack, with `cdc_bridge.c` replacing its UART bridge). Board netlist/BOM in docs/PROGRAMMER.md (5 V rail, Q1
+  P-FET switch + Q2 N-FET discharge for the 10 µs entry glitch, SW1 = D+ pull-up for the USB bootloader).
+* Shared engine `programmer/firmware/fmdprog/fmdprog_core.h` (also used by the Arduino sketch). `tools/fmdprog.py`
+  holds the sequences. **Run `python tests/prog_sim/test_prog.py` after any change**: it drives the real
+  host + engine against a pin-level FT60F01X model in WSL (gcc).
+* Nothing has run on hardware yet. FT60F011A SOP-8: 1 VDD, 3 PA1/ICSPDAT, 5 PA0/ICSPCLK, 8 VSS.
+* Protocol facts come from disassembling `Update/DCData/FT60F01X.bin` (driver @0x0800C000) with
+  `Update/Ver3in1/AppUpdateFMD3in1.bin` (FMD-Link STM32F0 firmware @0x08002800). Scripts in
+  `tools/re_fmdlink/`. Decoded: area mode table, erase/write/EEPROM sequences, timings, UCFG write (blank chips supported).
+  Open: IDE checksum algorithm (cosmetic), which ID word FMD compares with a HEX, mode 0x56 meaning.
+
+## Open items, in priority order
+0. **Programmer bring-up** on an Arduino Nano (user is building one): ping → config → read → compare,
+   then finish the RE items before any erase/write.
+1. **Hardware bring-up**: flash `examples/blink` (FMD programmer, `out/blink.hex`); then the flash
+   read-back test in FMD-ISA.md to settle which encoding the silicon holds.
+2. Remaining size gap: `misc` program (switch tables/structs/pointers) 482 vs 390 words. That's SDCC codegen.
+3. Not covered by tests yet: float (SDCC's libsdcc float is IEEE and big), interrupts in the simulator
+   (fmdsim has no interrupt or timer model), call depth > 8, computed-goto switch tables across 256-word boundaries.
+4. Web app (unkernel, Debian arm64 image + WebSerial) and VSCodium extension. First: build libsdcc's
+   `_gptr*` helpers from source so nothing depends on the Windows SDCC install; test with SDCC 4.2.
+5. LLVM backend (`docs/ROADMAP.md`): model it on llvm-mos. Reuse ideas validated here: compiled stack
+   (overlay.py), RAM-is-common bank rule (bankopt.py), runtime algorithms (rt/*.asm). Use
+   `tests/difftest.py` as its oracle by adding a third builder column.
+
