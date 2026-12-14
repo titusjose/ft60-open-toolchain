@@ -141,7 +141,7 @@ shifting is needed, and targets with a high LVR threshold (up to 4.1 V) can stil
 | C1, C2 | 10 µF + 100 nF | +5V to GND at U1 pin 9 |
 | Q1 | P-MOSFET, SOT-23 (AO3401A / SI2301) | S → +5V, D → TGT_VDD, G → PA4 + R3 10 kΩ to +5V (target off while U1 is in reset) |
 | Q2 | N-MOSFET, SOT-23 (2N7002 / AO3400) | D → TGT_VDD via R9 22 Ω, S → GND, G → PA5 + R4 100 kΩ to GND (actively discharges target VDD for the 10 µs entry glitch) |
-| C3 | 100 nF (no more) | TGT_VDD to GND |
+| C3 | 100 nF, behind solder jumper JP1 | TGT_VDD to GND. Close JP1 only for a bare chip in a clip/socket; open it when the target board has its own 100 nF. Keep the **total** on TGT_VDD ≈ 100 nF: Q2 + R9 (22 Ω) give τ = 2.2 µs, so the 10 µs pulse takes 5 V down to ~0.06 V; with 200 nF it only reaches ~0.5 V |
 | R5, R6 | 100 Ω | PA0 → TGT_CLK, PA1 ↔ TGT_DAT |
 | R7, D1 | 1 kΩ + LED | PA6 → LED → GND ("target powered") |
 | SW1, R8 | push-button + 4.7 kΩ | U1 pin 6 (D+) → R8 → SW1 → +5V. Hold while plugging in to enter WCH's USB bootloader [community-reported] |
@@ -152,6 +152,19 @@ shifting is needed, and targets with a high LVR threshold (up to 4.1 V) can stil
 
 Firmware turns Q2 off before turning Q1 on and the other way round, so both are never on at once. For bare
 FT60F011A chips, wire an SOP-8 test clip/ZIF to J2 (1 VDD, 8 VSS, 5 CLK, 3 DAT).
+
+### Minimal FT60F011A dev board
+| Ref | Part | Connections |
+|---|---|---|
+| U1 | FT60F011A-RB, SOP-8 | no crystal: internal oscillator (FOSC = INTOSCIO) |
+| C1 | 100 nF X7R, 0603/0805 | pin 1 (VDD) to pin 8 (VSS), as close to the pins as possible. No bulk capacitor (it would defeat the power-cycle entry); if one is needed standalone, put it behind a jumper that is open while programming |
+| J1 | 1×5 header, same order as programmer J2 | 1 VDD, 2 GND, 3 pin 5 PA0/ICSPCLK, 4 pin 3 PA1/ICSPDAT, 5 pin 7 PA4/CLKO |
+| R1 | 10 kΩ | pin 4 (PA3) to VDD. PA3 is input-only and is a plain input with the default UCFG (MCLRE = 0), so it must not float. Optional button to GND = reset once MCLRE = 1 |
+| R2, D1 | 1 kΩ + LED | pin 2 (PA2) → R2 → LED → GND: `examples/blink` (≈3 mA at 5 V) |
+| J2 | 1×8 or 2×4 header | every pin broken out |
+
+Keep PA0/PA1 free of loads (LEDs, pull resistors, capacitors) [AN]. If the application uses them, add a
+jumper so the load is disconnected while programming.
 
 ### Firmware build and flashing U1
 ```sh
