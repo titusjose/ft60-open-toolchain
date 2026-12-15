@@ -22,6 +22,8 @@ Status (2026-12-14):
   (WDTPS 1:32768) wakes every ~1.03 s, STATUS /TO = /PD = 0 after the wake (PIC semantics); self-tests
   (78 result bytes: 8/16/32-bit arithmetic, compares, switch table, const tables, generic pointers,
   function pointers, Timer0 ISR) match fmdsim byte for byte.
+* **EEPROM retention (2026-12-15):** after a night unpowered, `hwtest.py eecheck` PASS and a full `eeread` shows every
+  test's results intact (ee_test 0x00–0x2F, sleep_wdt 0x40–0x42, self-tests 0x80–0xEE, `eeprom_init`'s 0xAA at 0xFF).
 * Shared protocol engine: `programmer/firmware/fmdprog/fmdprog_core.h`. Host CLI: `tools/fmdprog.py`.
 * **Tested without hardware** by `tests/prog_sim/test_prog.py`: the real host tool + the real engine + a
   pin-level FT60F01X model (`tests/prog_sim/target_sim.c`). It covers entry, flash/UCFG/ID-area reads, full write
