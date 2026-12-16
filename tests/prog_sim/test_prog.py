@@ -89,7 +89,9 @@ def main():
                 dict(vdd='swdio', dat='nreset', size=512, count=4),     # CMSIS-DAP v2 high-speed, pipelined
                 dict(vdd='nreset', dat='swdio', size=64, count=1),      # alternative wiring (SWD_Sequence reads)
                 dict(vdd='swdio', dat='nreset', size=64, count=4, execute=False,   # no ExecuteCommands (WCH-LinkE):
-                     sim_args=('keywin=5000',))):                         # key edge 1 USB packet after VDD on
+                     sim_args=('keywin=5000',)),                          # key edge 1 USB packet after VDD on
+                dict(vdd='nreset', dat='swdio', size=64, count=1, execute=False,  # no ExecuteCommands, DAT on
+                     sim_args=('keywin=5000',))):                         # SWDIO: writes via DAP_SWJ_Sequence
         tag = (f'[dap vdd={cfg["vdd"]} dat={cfg["dat"]} {cfg["size"]}B x{cfg["count"]}'
                f'{"" if cfg.get("execute", True) else " no-exec"}] ')
         fails += scenarios(dap_factory(**cfg), tag)

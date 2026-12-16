@@ -20,6 +20,7 @@ class FakeDap:
         self.name = f'fake CMSIS-DAP ({size}-byte packets)'
         self.role = {vdd: 'vdd', dat: 'dat', 'swclk': 'clk'}
         self.reset_od = reset_od
+        self.delay_works = True                # DAP_Delay advances the model's time (not real time)
         self.execute = execute                 # False: answers DAP_ExecuteCommands with 0xFF (WCH-LinkE)
         self.latch = {'swclk': 0, 'swdio': 0, 'nreset': 1}
         self.connected = False
@@ -88,6 +89,18 @@ class FakeDap:
                 ops.append('r')
                 reads.append((resp, 1, {'swdio': 0x02, 'nreset': 0x80}[dat_pin]))
             return resp, 7
+        if c == 0x12:                          # DAP_SWJ_Sequence: per bit SWDIO = bit, CLK low, CLK high (LSB first)
+            n = req[1] or 256
+            for k in range(n):
+                self.latch['swdio'] = (req[2 + k // 8] >> (k % 8)) & 1
+                self._apply('swdio', ops)
+                self.latch['swclk'] = 0
+                self._apply('swclk', ops)
+                ops.append(f'w{self.half},')
+                self.latch['swclk'] = 1
+                self._apply('swclk', ops)
+                ops.append(f'w{self.half},')
+            return bytes([c, 0]), 2 + (n + 7) // 8
         if c == ID_SWD_SEQUENCE:
             nseq, pos = req[1], 2
             resp = bytearray([c, 0])

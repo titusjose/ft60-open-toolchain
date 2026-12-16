@@ -34,6 +34,7 @@ through a `MemoryFs` mount and `opt/ft60cc/install.sh` installs it offline.
 
 ## CMSIS-DAP probes
 **Connect CMSIS-DAP** uses a DAPLink as the programmer (the Python path works on a real LCKFB DAPLink; the browser
-path is tested only against the fake probe; the WCH-LinkE-Mini's DAP firmware is unusable): WebUSB for CMSIS-DAP v2,
+path is tested only against the fake probe; the WCH-LinkE needs the Python tool's `--dap-vdd uart` mode, which
+the browser doesn't have): WebUSB for CMSIS-DAP v2,
 WebHID for v1 (`dap.mjs`, a port of `tools/dapprog.py`). Pick the wiring in the selector next to the button.
 The wirings are in docs/PROGRAMMER.md, "CMSIS-DAP probes". Test without hardware: `node web/dap_sim_test.mjs`.

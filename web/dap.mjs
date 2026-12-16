@@ -139,7 +139,9 @@ export async function dapTransport(dev, { vdd = "swdio", dat = "nreset" } = {}) 
   const pins = (lv) => {
     let sel = 0;
     for (const [role, level] of Object.entries(lv)) { sel |= mask[role]; out = level ? out | mask[role] : out & ~mask[role]; }
-    add([ID_SWJ_PINS, out & sel, sel, 0, 0, 0, 0], 2);
+    // bit 6 (not a pin; ignored) keeps the value from being exactly 0x80, which WCH-LinkE firmware turns into an ARM
+    // software reset over SWD (see tools/dapprog.py _pins)
+    add([ID_SWJ_PINS, (out & sel) | 0x40, sel, 0, 0, 0, 0], 2);
   };
   const delay = (us) => { while (us > 0) { const n = Math.min(us, 0xffff); add([ID_DELAY, n & 0xff, n >> 8], 2); us -= n; } };
   const sample = (bits) => add([ID_SWJ_PINS, 0, 0, 0, 0, 0, 0], 2, (r) => bits.push(r[1] & mask.dat ? 1 : 0));

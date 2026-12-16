@@ -16,6 +16,8 @@ Wirings (FT60F011A SOP-8: pin 1 VDD, pin 3 PA1/ICSPDAT, pin 5 PA0/ICSPCLK, pin 8
       SWCLK -> pin 5,  SWDIO -> pin 1 (the probe pin powers the chip; 100 nF pin 1-8),
       nRESET -> 220 R -> pin 3,  10 k from pin 3 to pin 1 (pull-up; nRESET only pulls low),  GND -> pin 8.
   alt      --dap-vdd nreset --dap-dat swdio   (needs a push-pull nRESET; reads use DAP_SWD_Sequence)
+  uart     --dap-vdd uart                     (WCH-LinkE: its UART TX powers the chip, nRESET only senses VDD
+                                               through 10 k, DAT on SWDIO through 220 R; see docs/PROGRAMMER.md)
       SWCLK -> pin 5,  SWDIO -> 220 R -> pin 3,  nRESET -> pin 1,  GND -> pin 8.
 The probe's own 3V3/VCC pin stays unconnected in both: the chip is powered by the probe pin, as the ESP32 does.
 
@@ -27,7 +29,7 @@ import sys, time
 VERSION = 'fmdprog-dap 0.1'
 
 ID_INFO, ID_CONNECT, ID_DISCONNECT, ID_DELAY = 0x00, 0x02, 0x03, 0x09
-ID_SWJ_PINS, ID_SWJ_CLOCK, ID_SWD_SEQUENCE, ID_EXECUTE = 0x10, 0x11, 0x1D, 0x7F
+ID_SWJ_PINS, ID_SWJ_CLOCK, ID_SWJ_SEQUENCE, ID_SWD_SEQUENCE, ID_EXECUTE = 0x10, 0x11, 0x12, 0x1D, 0x7F
 INFO_PRODUCT, INFO_SERIAL, INFO_FW_VERSION, INFO_CAPS = 0x02, 0x03, 0x04, 0xF0
 INFO_PACKET_COUNT, INFO_PACKET_SIZE = 0xFE, 0xFF
 PIN = {'swclk': 0x01, 'swdio': 0x02, 'tdi': 0x04, 'ntrst': 0x20, 'nreset': 0x80}
@@ -41,6 +43,7 @@ class DapError(RuntimeError):
 class HidTransport:
     """CMSIS-DAP v1: 64-byte HID reports (hidapi)."""
     kind = 'hid'
+    threaded = True                                 # read() may run in another thread than write()
 
     def __init__(self, info):
         import hid
@@ -65,6 +68,7 @@ class HidTransport:
 class UsbTransport:
     """CMSIS-DAP v2: vendor interface with two bulk endpoints (WinUSB on Windows), via pyusb + libusb."""
     kind = 'usb'
+    threaded = True
 
     def __init__(self, dev, intf, name):
         import usb.util
@@ -172,6 +176,13 @@ class Dap:
         # USB round trip is already far longer than them.
         r = self.xfer([ID_EXECUTE, 1, ID_INFO, INFO_FW_VERSION])
         self.exec = r[0] == ID_EXECUTE
+        # DAP_Delay must really wait: WCH-LinkE firmware answers it at once (handler 0x1646c in
+        # FIRMWARE_CH32V305.bin only writes the status). Time a 20 ms delay; if it doesn't wait, the host waits.
+        t0 = time.perf_counter()
+        r = self.xfer([ID_DELAY, 0x20, 0x4E])   # 20000 us
+        self.delay_ok = r[0] == ID_DELAY and time.perf_counter() - t0 > 0.015
+        if getattr(transport, 'delay_works', None) is not None:   # simulated probes (no real time)
+            self.delay_ok = transport.delay_works
 
     def xfer(self, req):
         self.t.write(bytes(req))
@@ -220,7 +231,29 @@ class Dap:
                     self._check(inflight.pop(0), self.t.read())
 
     def _run_single(self, cmds):
-        """one command per packet, up to `count` in flight (no atomic groups possible)"""
+        """one command per packet (no atomic groups possible). On USB/HID transports a reader thread collects the
+        replies while the commands are written back to back: ~120 us per command on a WCH-LinkE instead of ~175 us,
+        which matters for the entry key (the chip only accepts it for a short time after power-up)."""
+        if getattr(self.t, 'threaded', False) and len(cmds) > 1:
+            import threading
+            replies, err = [], []
+
+            def reader():
+                try:
+                    for _ in cmds:
+                        replies.append(self.t.read())
+                except Exception as e:           # reported below
+                    err.append(e)
+            th = threading.Thread(target=reader, daemon=True)
+            th.start()
+            for c in cmds:
+                self.t.write(c[0])
+            th.join(10)
+            if err or len(replies) != len(cmds):
+                raise DapError(f'probe answered {len(replies)} of {len(cmds)} commands {err[0] if err else ""}')
+            for c, r in zip(cmds, replies):
+                self._check([c], bytes([ID_EXECUTE, 1]) + bytes(r))
+            return
         inflight = []
         for k, c in enumerate(cmds):
             self.t.write(c[0])
@@ -238,7 +271,7 @@ class Dap:
             sub = r[pos:pos + n]
             if len(sub) < n or sub[0] != req[0]:
                 raise DapError(f'bad response to command {req[0]:#04x}: {sub.hex()}')
-            if req[0] in (ID_DELAY, ID_SWD_SEQUENCE) and sub[1] != 0:
+            if req[0] in (ID_DELAY, ID_SWD_SEQUENCE, ID_SWJ_SEQUENCE) and sub[1] != 0:
                 raise DapError(f'command {req[0]:#04x} failed (status {sub[1]:#04x})')
             if sink:
                 sink(sub)
@@ -249,12 +282,23 @@ class Dap:
 class DapEngine:
     """Runs fmdprog engine scripts on a CMSIS-DAP probe. Stream interface: write(b'script\\n'), readline()."""
 
-    def __init__(self, transport, vdd='swdio', dat='nreset', log=None):
-        if vdd not in PIN or dat not in ('nreset', 'swdio') or vdd == dat or 'swclk' in (vdd, dat):
+    def __init__(self, transport, vdd='swdio', dat='nreset', log=None, uart=None):
+        if vdd == 'uart':
+            if dat != 'swdio':
+                raise DapError('--dap-vdd uart needs --dap-dat swdio')
+        elif vdd not in PIN or dat not in ('nreset', 'swdio') or vdd == dat or 'swclk' in (vdd, dat):
             raise DapError(f'unsupported wiring: VDD on {vdd}, DAT on {dat}')
         self.dap = Dap(transport)
         self.name = getattr(transport, 'name', 'CMSIS-DAP')
-        self.m_clk, self.m_dat, self.m_vdd = PIN['swclk'], PIN[dat], PIN[vdd]
+        self.m_clk, self.m_dat = PIN['swclk'], PIN[dat]
+        self.m_vdd = 0 if vdd == 'uart' else PIN[vdd]
+        # UART power (--dap-vdd uart): TX idles high and powers pin 1; a 0x00 byte at 1200 baud pulls it low for
+        # ~7.5 ms, which is the power cycle. VDD can't be held off: "P0" only parks CLK/DAT low and marks the chip
+        # off, and the next "P1" or entry does the pulse. nRESET (wired to pin 1, never written) senses VDD.
+        self.uart = uart
+        self.seq_write = dat == 'swdio' and (uart is not None or not self.dap.exec)
+        self.vdd_on = True
+        self.uart_gap_ms = 0.0                   # extra wait between "VDD seen on nRESET" and the entry key
         self.dat_od = dat == 'nreset'            # open-drain: 1 = released, the 10 k pull-up makes it high
         self.half = 5
         self.lsb = True
@@ -267,6 +311,8 @@ class DapEngine:
         if r[0] != ID_CONNECT or r[1] != 1:
             raise DapError('DAP_Connect(SWD) failed')
         self._clock()
+        if uart is not None:                    # nRESET only senses VDD: release it (an earlier session may have
+            self._add([ID_SWJ_PINS, 0xC0, 0x80, 0, 0, 0, 0], 2)    # left it driven low); 0xC0, not 0x80: see _pins
         self._pins(clk=0, dat=0, vdd=0)
         self.flush()
 
@@ -283,9 +329,12 @@ class DapEngine:
         try:
             self._pins(clk=0, dat=0, vdd=0)
             self.flush()
-            self.dap.xfer([ID_DISCONNECT])
+            if self.uart is None:                # (WCH-LinkE: Disconnect would touch nRESET)
+                self.dap.xfer([ID_DISCONNECT])
         finally:
             self.dap.t.close()
+            if self.uart is not None:
+                self.uart.close()
 
     # --- command builders
     def _add(self, req, rsp_len, sink=None):
@@ -298,14 +347,28 @@ class DapEngine:
             raise DapError('DAP_SWJ_Clock failed')
 
     def _pins(self, **lv):
+        if self.uart is not None:
+            lv.pop('vdd', None)
+            if not lv:
+                return
         sel = 0
         for role, level in lv.items():
             m = {'clk': self.m_clk, 'dat': self.m_dat, 'vdd': self.m_vdd}[role]
             sel |= m
             self.out = (self.out | m) if level else (self.out & ~m)
-        self._add([ID_SWJ_PINS, self.out & sel, sel, 0, 0, 0, 0], 2)
+        # Bit 6 is not a pin, and unselected value bits are ignored (CMSIS-DAP), so it changes nothing on the pins. It
+        # keeps the value byte from ever being exactly 0x80: WCH-LinkE DAP firmware (handler at 0x171f2 in
+        # FIRMWARE_CH32V305.bin) treats "nRESET=1, value 0x80" in SWD mode as a request for an ARM software reset and
+        # runs an SWD transfer (AIRCR = 0x05FA0004) on SWCLK/SWDIO, which clocks the chip and leaves SWDIO undriven.
+        self._add([ID_SWJ_PINS, (self.out & sel) | 0x40, sel, 0, 0, 0, 0], 2)
 
     def _delay(self, us):
+        if not self.dap.delay_ok:               # the probe doesn't wait: send what's queued, then wait here
+            self.flush()
+            end = time.perf_counter() + us / 1e6
+            while time.perf_counter() < end:
+                pass
+            return
         while us > 0:
             n = min(us, 0xFFFF)
             self._add([ID_DELAY, n & 0xFF, n >> 8], 2)
@@ -333,6 +396,23 @@ class DapEngine:
 
     # --- protocol primitives (same waveform as fmdprog_core.h)
     def send_bits(self, v, n, atomic_first=False):
+        if self.seq_write:
+            # DAT on SWDIO without DAP_ExecuteCommands: DAP_SWJ_Sequence clocks up to 64 bits in one command (per
+            # bit: SWDIO = bit, CLK low, CLK high; LSB first), so the entry key takes microseconds, not ~4 ms
+            for k in range(0, n, 64):
+                m = min(64, n - k)
+                bits = (v >> k) & ((1 << m) - 1)
+                self._add([ID_SWJ_SEQUENCE, m, *bits.to_bytes((m + 7) // 8, 'little')], 2)
+            self._pins(clk=0)
+            return
+        if not self.dap.exec:
+            # two commands per bit: "CLK low + next data" (probes set SWCLK before the other pins inside one
+            # DAP_SWJ_Pins: CMSIS-DAP reference, DAPLink, WCH-LinkE handler 0x171f2), then "CLK high"
+            for i in range(n):
+                self._pins(clk=0, dat=(v >> i) & 1)
+                self._pins(clk=1)
+            self._pins(clk=0)
+            return
         for i in range(n):
             self._pins(dat=(v >> i) & 1)               # change data while CLK is low
             self._half()
@@ -376,9 +456,72 @@ class DapEngine:
         return value
 
     def power(self, on):
+        if self.uart is not None:
+            if not on:
+                self._pins(dat=0, clk=0)
+                self.vdd_on = False
+            elif not self.vdd_on:
+                self.uart_cycle()
+            return
         if not on:
             self._pins(dat=0, clk=0)
         self._pins(vdd=1 if on else 0)
+
+    def sense(self):
+        """VDD level seen on nRESET (UART power mode)"""
+        r = []
+        self._add([ID_SWJ_PINS, 0, 0, 0, 0, 0, 0], 2, lambda x: r.append((x[1] >> 7) & 1))
+        self.flush()
+        return r[0]
+
+    def uart_cycle(self):
+        """power-cycle the chip with a 0x00 byte on TX; returns when VDD is back (seen on nRESET)"""
+        self._pins(dat=0, clk=0)                 # nothing may back-power the chip while it is off
+        self.flush()
+        self.uart.reset_input_buffer()
+        self.uart.write(b'\0')
+        t0 = time.perf_counter()
+        while self.sense():
+            if time.perf_counter() - t0 > 0.1:
+                raise DapError('VDD (seen on nRESET) never went low: wire TX to pin 1 and RST to pin 1')
+        t1 = time.perf_counter()
+        while not self.sense():
+            if time.perf_counter() - t1 > 0.1:
+                raise DapError('VDD (seen on nRESET) did not come back after the TX pulse')
+        self.vdd_on = True
+
+    def entry_once(self, off, gap, key):
+        # One command per USB packet: the first key bit is set up before the glitch (key bit 0 is 1 = DAT
+        # released, so nothing back-powers the chip), and the off time and the key gap are each one USB round
+        # trip (~0.1-1 ms; on silicon 10 us-20 ms off and 5 us-5 ms gap both entered programming mode).
+        preset = self.entry == 'preset' and self.dat_od     # a released open-drain DAT can't back-power the chip
+        self._pins(dat=key & 1 if preset else 0, clk=0)
+        self._pins(vdd=0)
+        if off > 1000:
+            self._delay(off)
+        self._pins(vdd=1)
+        if gap > 1000:
+            self._delay(gap)
+        if self.seq_write:
+            self.send_bits(key, 16)                           # one DAP_SWJ_Sequence
+        else:
+            if not preset:
+                self._pins(dat=key & 1)
+            self._pins(clk=1)
+            self.send_bits(key >> 1, 15)
+        self.flush()
+
+    def entry_retry(self, off, gap, key, tries=8):
+        """Without DAP_ExecuteCommands the 16-bit key takes ~4 ms (WCH-LinkE: ~120 us per command), and a chip
+        whose program starts quickly after power-up is sometimes gone by then (2026-12-17: 6 of 10 entries with
+        blink on the chip). So read ID word 0x2016 after each attempt (FMD's own check: high byte 0x01 or 0x10)
+        and power-cycle and retry until it answers. A failed attempt changes nothing on the chip."""
+        for _ in range(tries):
+            self.entry_once(off, gap, key)
+            r = self.script('X04;W0A,56;W0A,25;X04;I6;Q').split()
+            if len(r) == 2 and (int(r[1], 16) >> 8) in (0x01, 0x10):
+                return
+        raise DapError(f'no answer to the entry key after {tries} power cycles')
 
     # --- the script interpreter (fmdprog_core.h fp_run)
     def script(self, s):
@@ -422,7 +565,12 @@ class DapEngine:
                 elif c == 'A':
                     off = dec(); comma(); gap = dec(); comma(); key = hexv()
                     self.flush()
-                    if self.dap.exec:
+                    if self.uart is not None:
+                        self.uart_cycle()                # returns right after VDD is back: key gap ~0.2-0.5 ms
+                        if self.uart_gap_ms:
+                            time.sleep(self.uart_gap_ms / 1000)
+                        self.send_bits(key, 16)          # one DAP_SWJ_Sequence (seq_write)
+                    elif self.dap.exec:
                         self.begin_atomic()              # glitch, gap and first key bit in one packet
                         self._pins(dat=0, clk=0)
                         self._pins(vdd=0)
@@ -431,22 +579,7 @@ class DapEngine:
                         self._delay(gap)
                         self.send_bits(key, 16, atomic_first=True)
                     else:
-                        # One command per USB packet: the first key bit is set up before the glitch (key bit 0
-                        # is 1 = DAT released, so nothing back-powers the chip), and the off time and the key gap
-                        # are each one USB round trip (~0.1-1 ms; on silicon 10 us-20 ms off and 5 us-5 ms gap
-                        # both entered programming mode).
-                        self._pins(dat=key & 1 if self.entry == 'preset' else 0, clk=0)
-                        self._pins(vdd=0)
-                        if off > 1000:
-                            self._delay(off)
-                        self._pins(vdd=1)
-                        if gap > 1000:
-                            self._delay(gap)
-                        if self.entry != 'preset':
-                            self._pins(dat=key & 1)
-                        self._pins(clk=1)
-                        self._pins(clk=0)
-                        self.send_bits(key >> 1, 15)
+                        self.entry_retry(off, gap, key)
                 elif c == 'X':
                     self.send_bits(hexv() & 0x1F, 5)
                 elif c == 'W':
@@ -485,8 +618,24 @@ class DapEngine:
         return ' '.join(x if isinstance(x, str) else x() for x in reply)
 
 
-def open_engine(which='auto', vdd='swdio', dat='nreset'):
-    return DapEngine(open_probe(which), vdd=vdd, dat=dat)
+def open_uart(t, port=None):
+    """the probe's own USB serial port (same USB VID:PID as the probe) at 1200 baud, or the named port"""
+    import re
+    import serial
+    import serial.tools.list_ports
+    if not port:
+        m = re.search(r'\[([0-9A-F]{4}):([0-9A-F]{4})', getattr(t, 'name', ''))
+        ports = [p.device for p in serial.tools.list_ports.comports()
+                 if m and p.vid == int(m.group(1), 16) and p.pid == int(m.group(2), 16)]
+        if len(ports) != 1:
+            raise DapError(f'cannot tell which serial port is the probe\'s UART ({ports or "none found"}): use --dap-uart COMx')
+        port = ports[0]
+    return serial.Serial(port, 1200)
+
+
+def open_engine(which='auto', vdd='swdio', dat='nreset', uart=None):
+    t = open_probe(which)
+    return DapEngine(t, vdd=vdd, dat=dat, uart=open_uart(t, uart) if vdd == 'uart' else None)
 
 
 def id_ok(ws):
@@ -496,6 +645,9 @@ def id_ok(ws):
 
 def diag(eng):
     """Probe diagnostics (no chip writes): USB round-trip time, pin read-back, entry variants."""
+    if eng.uart is not None:
+        print('(UART power mode: diag is the wiring check)')
+        return check(eng)
     import time
     import fmdprog
 
@@ -555,6 +707,22 @@ def check(eng):
         eng.flush()
         return bits[0]
     ok = True
+    if eng.uart is not None:
+        import fmdprog
+        print(f'VDD sense (nRESET wired to pin 1) now: {eng.sense()} (want 1: TX idles high and powers the chip)')
+        t0 = time.perf_counter()
+        eng.uart_cycle()
+        print(f'TX power cycle: VDD went low and came back ({(time.perf_counter() - t0) * 1000:.1f} ms)')
+        p = fmdprog.Programmer(stream=eng)
+        p.enter()
+        ws = p.read_area(0x2010, 16)
+        p.leave()
+        print('ID area 0x2010: ' + ' '.join(f'{w:04X}' for w in ws))
+        ok = id_ok(ws)
+        print(f'  chip answers; word 0x2016 = {ws[6]:04X}, DEVID word 0x201F = {ws[15]:04X}' if ok else
+              f'  no valid answer from the chip (word 0x2016 = {ws[6]:04X})')
+        print('wiring check PASSED' if ok else 'wiring check FAILED')
+        return ok
     eng._pins(clk=0, dat=1); eng._pins(vdd=0); eng._delay(20000)
     off = line()
     eng._pins(vdd=1); eng._delay(20000)
@@ -594,8 +762,9 @@ def main():
                     help='list probes; info: probe details; check: wiring check + ID read (no writes); '
                          'diag: timing, pin read-back and entry variants (no writes)')
     ap.add_argument('--probe', default='auto', help='auto, usb, hid or part of the probe name')
-    ap.add_argument('--dap-vdd', default='swdio', choices=['swdio', 'nreset', 'tdi'])
-    ap.add_argument('--dap-dat', default='nreset', choices=['nreset', 'swdio'])
+    ap.add_argument('--dap-vdd', default='swdio', choices=['swdio', 'nreset', 'tdi', 'uart'])
+    ap.add_argument('--dap-dat', default=None, choices=['nreset', 'swdio'])
+    ap.add_argument('--dap-uart', default=None, help='serial port of the probe\'s UART for --dap-vdd uart (default: found by USB ID)')
     a = ap.parse_args()
     try:
         if a.cmd == 'list':
@@ -612,10 +781,12 @@ def main():
             print('firmware:', d.info_str(INFO_FW_VERSION), ' product:', d.info_str(INFO_PRODUCT),
                   ' serial:', d.info_str(INFO_SERIAL))
             print(f'packet size {d.size}, packets in flight {d.count}, capabilities {d.info_int(INFO_CAPS):#04x}, '
-                  f'DAP_ExecuteCommands {"yes" if d.exec else "no (one command per packet: slower)"}')
+                  f'DAP_ExecuteCommands {"yes" if d.exec else "no (one command per packet: slower)"}, '
+                  f'DAP_Delay {"waits" if d.delay_ok else "does not wait (host waits instead)"}')
             t.close()
             return
-        eng = DapEngine(t, vdd=a.dap_vdd, dat=a.dap_dat)
+        dat = a.dap_dat or ('swdio' if a.dap_vdd in ('uart', 'nreset') else 'nreset')
+        eng = DapEngine(t, vdd=a.dap_vdd, dat=dat, uart=open_uart(t, a.dap_uart) if a.dap_vdd == 'uart' else None)
         try:
             ok = check(eng) if a.cmd == 'check' else (diag(eng) or True)
         finally:

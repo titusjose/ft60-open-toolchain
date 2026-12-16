@@ -129,9 +129,12 @@ Regenerate the header: `python tools/gen_sdcc_header.py D:/FMDIDE3.1.1.8/FMDCC/i
 * CMSIS-DAP probes (DAPLink, WCH-LinkE in DAP mode) as programmer, no probe firmware change: `tools/dapprog.py`
   (`fmdprog.py --dap ...`, `hwtest.py --dap ...`) and `web/dap.mjs`. Default wiring: VDD on SWDIO, DAT on open-drain
   nRST + 10 k pull-up to pin 1. 2026-12-17: LCKFB DAPLink on silicon, `hwtest.py --dap all` ALL PASS (plug it in
-  with RST disconnected, or it boots its bootloader). WCH-LinkE-Mini DAP firmware 2.0.0: broken `DAP_SWJ_Pins`
-  (nRST=1 also drives SWCLK/SWDIO high and locks SWDIO), unusable. Probes without `DAP_ExecuteCommands` use one
-  command per packet. Fake probe: `tests/prog_sim/fake_dap.py` (test_prog.py; web: `node web/dap_sim_test.mjs`).
+  with RST disconnected, or it boots its bootloader). WCH-LinkE-Mini on stock firmware: `--dap-vdd uart` wiring
+  (TX powers the chip, RST senses VDD, DAT on SWDIO), `hwtest.py --dap --dap-vdd uart all` ALL PASS. Its firmware
+  quirks (from FIRMWARE_CH32V305.bin): SWJ_Pins value 0x80 runs an ARM soft reset over SWD (we set bit 6), DAP_Delay
+  doesn't wait (host waits), no ExecuteCommands (one command per packet, so the key must be one DAP_SWJ_Sequence).
+  Another WCH image/probe: `tools/re_wchlink/dap_quirks.py <image>` + docs/PROGRAMMER.md "How these facts were found".
+  Fake probe: `tests/prog_sim/fake_dap.py` (test_prog.py; web: `node web/dap_sim_test.mjs`).
 * 2026-12-14: ESP32-S3 (Arduino sketch, 3.3 V) read the ID area and erased/wrote/verified blink on a real
   FT60F011A-RB (details in docs/PROGRAMMER.md status). FT60F011A SOP-8: 1 VDD, 3 PA1/ICSPDAT, 5 PA0/ICSPCLK, 8 VSS.
 * Protocol facts come from disassembling `Update/DCData/FT60F01X.bin` (driver @0x0800C000) with

@@ -212,15 +212,19 @@ def add_connection_args(ap):
     g.add_argument('--port', help='serial port of the fmdprog firmware (ESP32-S3, Arduino, CH32X033)')
     g.add_argument('--dap', action='store_true', help='use a CMSIS-DAP probe (DAPLink, WCH-LinkE in DAP mode)')
     ap.add_argument('--probe', default='auto', help='which CMSIS-DAP probe: auto, usb (v2), hid (v1) or part of its name')
-    ap.add_argument('--dap-vdd', default='swdio', choices=['swdio', 'nreset', 'tdi'], help='probe pin that powers the chip (default swdio)')
-    ap.add_argument('--dap-dat', default='nreset', choices=['nreset', 'swdio'], help='probe pin wired to ICSPDAT (default nreset)')
+    ap.add_argument('--dap-vdd', default='swdio', choices=['swdio', 'nreset', 'tdi', 'uart'],
+                    help='probe pin that powers the chip (default swdio; uart = the probe\'s UART TX, for the WCH-LinkE)')
+    ap.add_argument('--dap-dat', default=None, choices=['nreset', 'swdio'],
+                    help='probe pin wired to ICSPDAT (default nreset; swdio with --dap-vdd nreset/uart)')
+    ap.add_argument('--dap-uart', default=None, help='serial port of the probe\'s UART for --dap-vdd uart (default: found by USB ID)')
 
 
 def open_programmer(a, half_us=5, verbose=False):
     if a.dap:
         import dapprog
         try:
-            eng = dapprog.open_engine(a.probe, vdd=a.dap_vdd, dat=a.dap_dat)
+            dat = a.dap_dat or ('swdio' if a.dap_vdd in ('uart', 'nreset') else 'nreset')
+            eng = dapprog.open_engine(a.probe, vdd=a.dap_vdd, dat=dat, uart=a.dap_uart)
         except dapprog.DapError as e:
             sys.exit(f'CMSIS-DAP: {e}')
         return Programmer(stream=eng, half_us=half_us, verbose=verbose)

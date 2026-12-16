@@ -29,9 +29,10 @@ Status (2026-12-14):
   "CMSIS-DAP probes" below. **On silicon 2026-12-17, LCSC/LCKFB DAPLink** (CMSIS-DAP v1 HID, firmware 2.1.0,
   64-byte packets × 4, ~2 ms per packet), default wiring: ID area identical to the ESP32's read, blink written and
   verified, `tests/hw/hwtest.py --dap all` ALL PASS (EEPROM over 3 power cycles, SLEEP/WDT, three self-tests).
-  The WCH-LinkE-Mini (DAP firmware 2.0.0) doesn't work: its `DAP_SWJ_Pins` is broken (below). The browser path is
-  tested only against the fake probe (`web/dap_sim_test.mjs`); the Python path also against it in
-  `tests/prog_sim/test_prog.py`.
+  **WCH-LinkE-Mini on silicon 2026-12-17** (stock firmware, CH32V305) with its own wiring (`--dap-vdd uart`, below):
+  10/10 entries, blink written + verified in 1.4 s, `hwtest.py --dap --dap-vdd uart all` ALL PASS. The browser
+  path is tested only against the fake probe (`web/dap_sim_test.mjs`) and has no `uart` mode; the Python path is
+  also covered by `tests/prog_sim/test_prog.py`.
 * Shared protocol engine: `programmer/firmware/fmdprog/fmdprog_core.h`. Host CLI: `tools/fmdprog.py`.
 * **Tested without hardware** by `tests/prog_sim/test_prog.py`: the real host tool + the real engine + a
   pin-level FT60F01X model (`tests/prog_sim/target_sim.c`). It covers entry, flash/UCFG/ID-area reads, full write
@@ -252,12 +253,57 @@ Probe set-up:
   hold ModeS while plugging it in, or use WCH-LinkUtility / MounRiver ("Active WCH-Link mode" → DAP). The blue LED
   stays on when idle in DAP mode. The mode is kept until it is switched back. The board needs a pin labelled RST
   (nRST): a probe with only SWDIO/SWCLK has no third pin to switch VDD with.
-  **Doesn't work with WCH-LinkE-Mini DAP firmware 2.0.0 (measured 2026-12-16, nothing attached to the probe):** it
-  lacks `DAP_ExecuteCommands`, and its `DAP_SWJ_Pins` is broken: every write of nRESET = 1 also sets SWCLK and SWDIO
-  high, and after that SWDIO ignores `DAP_SWJ_Pins`, `DAP_SWJ_Sequence` and `DAP_SWD_Sequence` until the next
-  `DAP_Connect`. nRESET has no pull-up on the probe (it reads 0 when released with nothing attached). So releasing
-  DAT clocks CLK and the VDD pin can't be switched off. `python tools/dapprog.py diag` shows it: SWCLK reads 1
-  after "CLK 0, DAT released".
+  **WCH-LinkE firmware facts** (MounRiver's `Firmware_Link/FIRMWARE_CH32V305.bin`, app at 0x2000; DAP dispatch
+  table 0x1AB78 for commands 0x00–0x1D, so no `DAP_ExecuteCommands`; one command per USB packet, ~120 µs each
+  when pipelined, ~175 µs otherwise):
+  * `DAP_SWJ_Pins` (0x171F2): SWCLK = PA14, SWDIO = PA13, TDI = PB15, nRESET = PA8 (released = floating input,
+    asserted = push-pull low; no pull-up). In SWD mode a value byte of exactly 0x80 with nRESET selected first calls
+    0x19F52, an ARM software reset over SWD (read AIRCR 0xE000ED0C, write 0x05FA0004). That SWD traffic drives
+    SWCLK/SWDIO high and leaves SWDIO undriven until the next `DAP_Connect`. `dapprog.py` sets the unused value
+    bit 6 in every `DAP_SWJ_Pins` so the byte is never 0x80. Inside one command SWCLK changes before nRESET.
+  * `DAP_Delay` (0x1646C) answers at once without waiting. `dapprog.py` times one 20 ms delay at connect and waits
+    on the host when the probe doesn't.
+  * `DAP_SWJ_Sequence` (0x18D88): per bit SWDIO = bit, CLK low, CLK high, LSB first, up to 255 bits per command.
+    `DAP_SWD_Sequence` input switches PA13 to input with pull-up and back to push-pull output afterwards.
+  * The default wiring (DAT on nRESET) doesn't work on it: each bit needs two `DAP_SWJ_Pins` commands, so the
+    16-bit key takes ~4 ms, longer than the chip listens after power-up (with blink on the chip: entry 6/10 at
+    best, 0/10 after a full power-off). The `uart` wiring puts DAT on SWDIO, so the key is one `DAP_SWJ_Sequence`.
+
+  **WCH-LinkE wiring (`--dap-vdd uart`):** TX → pin 1 (VDD; 100 nF pin 1 to pin 8), RST → 10 kΩ → pin 1 (senses
+  VDD; never driven, released once at start), SWDIO → 220 Ω → pin 3, SWCLK → pin 5, GND → pin 8. TX idles high,
+  so the chip is powered whenever the probe is plugged in; a 0x00 byte at 1200 baud (TX low ~7.5 ms) is the power
+  cycle ("P0" only parks CLK/DAT low; the next "P1" or entry does the pulse). The probe's own serial port is found
+  by USB ID (or `--dap-uart COMx`). The host polls nRESET until VDD is back, then sends the key.
+
+  **How these facts were found, and how to check another WCH-Link or a firmware update.** The facts above are for
+  the image MounRiver Studio 3 shipped on 2026-12-17 (`Firmware_Link/firmware_version.txt` = v45,
+  `wchlink.wcfg` CH32V307Ver=44; the probe reported CMSIS-DAP firmware string "2.0.0"). Other WCH probes use other
+  images in the same folder: `FIRMWARE_CH32V305.bin` (WCH-LinkE), `FIRMWARE_CH32V208.bin`, `FIRMWARE_CH32V203.bin`,
+  `FIRMWARE_CH549.bin` / `FIRMWARE_DAP_CH549.bin` (the older CH549 WCH-Link, with a separate DAP image),
+  `WCH-LinkW-APP-IAP.bin`. A different image can behave differently, so check before trusting the table above:
+  1. **At runtime** (no chip needed): `python tools/dapprog.py info` reports `DAP_ExecuteCommands` and whether
+     `DAP_Delay` waits. Both are detected at every connect, so the tools adapt by themselves.
+  2. **Statically:** `python tools/re_wchlink/dap_quirks.py <image>` (needs MounRiver's
+     `riscv-wch-elf-objdump`). It finds the dispatch table (a jump table bounded by 0x1D, or 0x7F if
+     `DAP_ExecuteCommands` exists), lists the handlers, and checks the `DAP_SWJ_Pins` "value == 0x80" call, the
+     no-op `DAP_Delay` and the `DAP_SWJ_Sequence` bit routine. The images are raw RISC-V code linked at 0x2000
+     (the IAP loader is below it; `*-APP-IAP.bin` = loader + image at offset 0x2000). How it was done by hand:
+     disassemble with `objdump -D -b binary -m riscv:rv32 --adjust-vma=0x2000`, find `c.jr` jump tables, take the
+     one bounded by 29, and read handler 0x10 for GPIO BSHR (+0x10) / BCR (+0x14) / INDR (+0x08) / CFGHR (+0x04)
+     accesses (GPIOA 0x40010800, GPIOB 0x40010C00).
+  3. **Pick the wiring:**
+     * `DAP_ExecuteCommands` present: the default wiring (as on the DAPLink) is fine. Any 0x80 quirk is avoided by
+       value bit 6 anyway.
+     * No `DAP_ExecuteCommands` (one command per packet): the key must be one `DAP_SWJ_Sequence`, so DAT must be
+       on SWDIO and VDD on another pin: `--dap-vdd uart` (TX), or on a probe that has a push-pull TDI pin,
+       `--dap-vdd tdi --dap-dat swdio` (TDI → pin 1; that combination is untested on hardware). Never use nRESET
+       for VDD: it is open-drain on WCH-Link (PA8 floating input when released).
+  4. **Verify on the chip:** `python tools/dapprog.py check` (add the wiring options), then `fmdprog.py ... id`,
+     a blink write and `tests/hw/hwtest.py ... all`.
+  Symptoms seen on the way, for recognising the same problems: SWCLK reading 1 right after "CLK 0" with DAT
+  released (the 0x80 reset quirk); ID reads of all 3FFF or 0000 although `diag` shows the pins following
+  (entry key too slow, or a no-op `DAP_Delay`); entry working once per run and then failing (no-op `DAP_Delay`:
+  the 20 ms power-up wait before the key was skipped).
 * **DAPLink (e.g. LCSC/LCKFB DAPLink):** nothing to set up. v2 (WinUSB) is used if the probe offers it, otherwise v1 (HID).
   The LCKFB board's pins: RST 5V DIO CLK SWO RXD TXD GND GND 3V3. **Plug-in order:** its bootloader checks the
   RST line at power-up, and this wiring holds RST low (10 k to the unpowered pin 1), so plugging it in with RST
