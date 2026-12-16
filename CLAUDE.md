@@ -126,6 +126,12 @@ Regenerate the header: `python tools/gen_sdcc_header.py D:/FMDIDE3.1.1.8/FMDCC/i
 * Shared engine `programmer/firmware/fmdprog/fmdprog_core.h` (also used by the Arduino sketch). `tools/fmdprog.py`
   holds the sequences. **Run `python tests/prog_sim/test_prog.py` after any change**: it drives the real
   host + engine against a pin-level FT60F01X model in WSL (gcc).
+* CMSIS-DAP probes (DAPLink, WCH-LinkE in DAP mode) as programmer, no probe firmware change: `tools/dapprog.py`
+  (`fmdprog.py --dap ...`, `hwtest.py --dap ...`) and `web/dap.mjs`. Default wiring: VDD on SWDIO, DAT on open-drain
+  nRST + 10 k pull-up to pin 1. 2026-12-17: LCKFB DAPLink on silicon, `hwtest.py --dap all` ALL PASS (plug it in
+  with RST disconnected, or it boots its bootloader). WCH-LinkE-Mini DAP firmware 2.0.0: broken `DAP_SWJ_Pins`
+  (nRST=1 also drives SWCLK/SWDIO high and locks SWDIO), unusable. Probes without `DAP_ExecuteCommands` use one
+  command per packet. Fake probe: `tests/prog_sim/fake_dap.py` (test_prog.py; web: `node web/dap_sim_test.mjs`).
 * 2026-12-14: ESP32-S3 (Arduino sketch, 3.3 V) read the ID area and erased/wrote/verified blink on a real
   FT60F011A-RB (details in docs/PROGRAMMER.md status). FT60F011A SOP-8: 1 VDD, 3 PA1/ICSPDAT, 5 PA0/ICSPCLK, 8 VSS.
 * Protocol facts come from disassembling `Update/DCData/FT60F01X.bin` (driver @0x0800C000) with

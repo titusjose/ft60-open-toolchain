@@ -24,6 +24,14 @@ Status (2026-12-14):
   function pointers, Timer0 ISR) match fmdsim byte for byte.
 * **EEPROM retention (2026-12-15):** after a night unpowered, `hwtest.py eecheck` PASS and a full `eeread` shows every
   test's results intact (ee_test 0x00–0x2F, sleep_wdt 0x40–0x42, self-tests 0x80–0xEE, `eeprom_init`'s 0xAA at 0xFF).
+* **CMSIS-DAP probes:** a stock DAPLink can be the programmer, with no probe firmware change: `tools/dapprog.py`
+  (and `web/dap.mjs` for the browser) runs the engine's script language on standard CMSIS-DAP pin commands. See
+  "CMSIS-DAP probes" below. **On silicon 2026-12-17, LCSC/LCKFB DAPLink** (CMSIS-DAP v1 HID, firmware 2.1.0,
+  64-byte packets × 4, ~2 ms per packet), default wiring: ID area identical to the ESP32's read, blink written and
+  verified, `tests/hw/hwtest.py --dap all` ALL PASS (EEPROM over 3 power cycles, SLEEP/WDT, three self-tests).
+  The WCH-LinkE-Mini (DAP firmware 2.0.0) doesn't work: its `DAP_SWJ_Pins` is broken (below). The browser path is
+  tested only against the fake probe (`web/dap_sim_test.mjs`); the Python path also against it in
+  `tests/prog_sim/test_prog.py`.
 * Shared protocol engine: `programmer/firmware/fmdprog/fmdprog_core.h`. Host CLI: `tools/fmdprog.py`.
 * **Tested without hardware** by `tests/prog_sim/test_prog.py`: the real host tool + the real engine + a
   pin-level FT60F01X model (`tests/prog_sim/target_sim.c`). It covers entry, flash/UCFG/ID-area reads, full write
@@ -201,6 +209,83 @@ python programmer/firmware/ch32x033/build.py     # MounRiver's WCH GCC; fetches 
 2. Scope TGT_VDD during `ping`: 20 ms high, a ~10 µs dip to 0 V, then the key bursts within ~22 µs.
 3. Scope CLK/DAT: data changes only while CLK is low; write frames are 14 clocks, reads 5 + 9.
 4. Then follow "Suggested bring-up order".
+
+## CMSIS-DAP probes (DAPLink, WCH-LinkE)
+Any CMSIS-DAP probe that implements `DAP_SWJ_Pins` works as the programmer, without reflashing it. The host drives three probe pins with standard commands: `DAP_SWJ_Pins` sets and reads pins,
+`DAP_Delay` waits on the probe, and `DAP_SWD_Sequence` is used only by the alternative wiring. Commands are
+packed many to a USB packet with `DAP_ExecuteCommands`. The waveform is the firmware engine's: data changes
+only while CLK is low. Inside a packet, pins change about 1 µs apart; between packets there can be gaps up to
+~1 ms. The ICSP clock is static, so the gaps don't matter. The VDD glitch, the key gap and the first key bit
+always go out in one packet.
+
+Without `DAP_ExecuteCommands` (CMSIS-DAP < 1.2; the WCH-LinkE-Mini's DAP firmware answers it with 0xFF, seen
+2026-12-16) every command is its own USB packet, up to the probe's packet count in flight. The half-bit delays
+are then left out (each round trip is far longer). Entry changes too: key bit 0 (1 = DAT released, so it
+doesn't back-power the chip) is set up before the glitch, and the VDD off time and the key gap become one USB
+round trip each, ~0.1–1 ms. Both are inside what silicon accepted (off 10 µs–20 ms, gap 5 µs–5 ms). The
+target model's key window is 100 µs by default; the no-exec test configurations pass `keywin=5000`.
+Code: `tools/dapprog.py` (Python: pyusb + libusb for CMSIS-DAP v2, hidapi for v1) and `web/dap.mjs` (browser:
+WebUSB / WebHID).
+
+**Default wiring** (`--dap-vdd swdio --dap-dat nreset`). nRESET is open-drain on DAPLink and on CMSIS-DAP
+reference designs:
+
+| Probe pin | FT60F011A-RB SOP-8 | Notes |
+|---|---|---|
+| SWCLK | 5 (PA0/ICSPCLK) | direct |
+| SWDIO | 1 (VDD) | the probe pin powers the chip (a few mA), like the ESP32's GPIO6; 100 nF from pin 1 to pin 8 |
+| nRST / RST | 3 (PA1/ICSPDAT) through 220 Ω | open-drain data line, read back through `DAP_SWJ_Pins` |
+| (resistor) | 10 kΩ from pin 3 to pin 1 | DAT pull-up. It goes to the chip's VDD, not the probe's 3V3, so nothing back-powers the chip while it is off |
+| GND | 8 | |
+| 3V3 / VCC | not connected | |
+
+**Alternative wiring** (`--dap-vdd nreset --dap-dat swdio`), only for probes whose nRST is push-pull:
+SWCLK → pin 5; SWDIO → 220 Ω → pin 3; nRST → pin 1; GND → pin 8. Reads use `DAP_SWD_Sequence`: nine input
+cycles, whose first rising edge is FMD's turnaround edge. `--dap-vdd tdi` uses a JTAG probe's TDI pin as the
+VDD pin.
+`python tools/dapprog.py check` tells which wiring a probe needs. It doesn't write anything. With VDD off and DAT
+released, an open-drain nRST reads 0 (the 10 k pulls it to the unpowered pin 1). A push-pull nRST reads 1.
+With VDD on, DAT must read 1. The check then enters programming mode and reads the ID area.
+
+Probe set-up:
+* **WCH-LinkE (and WCH-LinkE-Mini):** DAP mode is CMSIS-DAP v2 over WinUSB [WCH-Link user manual V2.4]. To switch,
+  hold ModeS while plugging it in, or use WCH-LinkUtility / MounRiver ("Active WCH-Link mode" → DAP). The blue LED
+  stays on when idle in DAP mode. The mode is kept until it is switched back. The board needs a pin labelled RST
+  (nRST): a probe with only SWDIO/SWCLK has no third pin to switch VDD with.
+  **Doesn't work with WCH-LinkE-Mini DAP firmware 2.0.0 (measured 2026-12-16, nothing attached to the probe):** it
+  lacks `DAP_ExecuteCommands`, and its `DAP_SWJ_Pins` is broken: every write of nRESET = 1 also sets SWCLK and SWDIO
+  high, and after that SWDIO ignores `DAP_SWJ_Pins`, `DAP_SWJ_Sequence` and `DAP_SWD_Sequence` until the next
+  `DAP_Connect`. nRESET has no pull-up on the probe (it reads 0 when released with nothing attached). So releasing
+  DAT clocks CLK and the VDD pin can't be switched off. `python tools/dapprog.py diag` shows it: SWCLK reads 1
+  after "CLK 0, DAT released".
+* **DAPLink (e.g. LCSC/LCKFB DAPLink):** nothing to set up. v2 (WinUSB) is used if the probe offers it, otherwise v1 (HID).
+  The LCKFB board's pins: RST 5V DIO CLK SWO RXD TXD GND GND 3V3. **Plug-in order:** its bootloader checks the
+  RST line at power-up, and this wiring holds RST low (10 k to the unpowered pin 1), so plugging it in with RST
+  connected starts the MAINTENANCE drive (bootloader, no CMSIS-DAP). Plug it in with RST disconnected, then
+  connect RST. While the chip runs a program, PA1 is usually an output driven low, so DAT can read 0 with VDD on
+  outside programming mode; `check` only fails on that when the ID read fails too.
+  A probe with level shifters that take their supply from a VREF/VCC pin needs that pin connected to its own 3V3.
+* Close Keil, MounRiver, WCH-LinkUtility, OpenOCD and pyOCD: they hold the probe open.
+* Python: `pip install pyusb libusb-package hidapi` (`hidapi==0.14.0` has a wheel for Python 3.7).
+
+```sh
+python tools/dapprog.py list                       # probes found
+python tools/dapprog.py info                       # firmware version, packet size
+python tools/dapprog.py check                      # wiring check + ID-area read (no writes)
+python tools/fmdprog.py --dap ping                 # every fmdprog.py command works with --dap instead of --port
+python tools/fmdprog.py --dap id
+python tools/fmdprog.py --dap --experimental write examples/blink/out/blink.hex
+python tests/hw/hwtest.py --dap all                # the silicon test suite through the probe
+python tools/fmdprog.py --dap --probe hid ping     # choose a probe: auto | usb | hid | part of its name
+```
+In the web app, use **Connect CMSIS-DAP** with the wiring selector (Chrome/Edge) instead of Connect programmer.
+
+Speed (counted with the fake probe): writing and verifying blink (73 words) takes ~3500 packets with 64-byte
+packets, ~5–10 s over full-speed USB, and ~430 packets with 512-byte v2 packets.
+
+Limits: the probe pins run at the probe's I/O voltage, 3.3 V on both probes, so the same note as for the ESP32
+applies (UCFG LVR must be below 3.3 V). The supply pin must source the chip's few mA. The FMD-Link's Fosc
+calibration through pin 7 isn't available, the same as with the other programmers.
 
 ## Browser / VSCodium use
 The firmware speaks a line-based text protocol (lines ≤ 299 characters; longer lines get `ERR line too

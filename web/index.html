@@ -19,6 +19,7 @@
   button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
   button.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); }
   button:disabled { opacity: .45; cursor: default; }
+  select { font: inherit; padding: 5px 6px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--fg); }
   textarea { flex: 1; min-height: 360px; border: 0; padding: 14px; resize: none; background: transparent; color: inherit;
              font: 13px/1.45 ui-monospace, Consolas, monospace; tab-size: 4; outline: none; }
   pre { flex: 1; margin: 0; padding: 14px; overflow: auto; font: 12.5px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; min-height: 200px; }
@@ -46,6 +47,11 @@
   <section>
     <div class="bar">
       <button id="connect">Connect programmer</button>
+      <button id="connectdap" title="DAPLink, WCH-LinkE in DAP mode (WebUSB/WebHID)">Connect CMSIS-DAP</button>
+      <select id="dapwiring" title="CMSIS-DAP wiring (docs/PROGRAMMER.md)">
+        <option value="swdio/nreset">VDD=SWDIO, DAT=nRST</option>
+        <option value="nreset/swdio">VDD=nRST, DAT=SWDIO</option>
+      </select>
       <button id="ping" disabled>Read chip</button>
       <button id="eeread" disabled>Read EEPROM</button>
       <button id="flash" class="primary" disabled>Write chip</button>

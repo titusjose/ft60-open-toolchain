@@ -1,12 +1,16 @@
 """End-to-end test of the programmer without hardware: tools/fmdprog.py (host) + fmdprog_core.h
 (firmware engine) + tests/prog_sim/target_sim.c (pin-level FT60F01X model), built and run in WSL.
+The same scenarios then run through tools/dapprog.py (CMSIS-DAP probes) against a fake probe
+(tests/prog_sim/fake_dap.py) that drives the same model pin by pin, for each supported wiring.
 
 usage: python tests/prog_sim/test_prog.py
 """
 import os, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
-import fmdprog
+import fmdprog, dapprog
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from fake_dap import FakeDap
 
 WSL = ['wsl', '-d', os.environ.get('FMD_WSL', 'Ubuntu-24.04'), '--cd',
        '/mnt/' + ROOT[0].lower() + ROOT[2:].replace('\\', '/'), '--']
@@ -37,6 +41,31 @@ class Proc:
         err = self.p.stderr.read().decode()
         return self.p.wait(), err
 
+    def pins(self, line):
+        self.write(line.encode() + b'\n')
+        return self.readline().decode().strip()
+
+
+def dap_factory(**cfg):
+    """stream factory: DapEngine on a FakeDap driving target_sim in pins mode"""
+    class DapProc:
+        def __init__(self, *args):
+            self.sim = Proc('pins', *(args + tuple(cfg.get('sim_args', ()))))
+            self.fake = FakeDap(self.sim, vdd=cfg['vdd'], dat=cfg['dat'], size=cfg['size'], count=cfg['count'],
+                                reset_od=cfg['dat'] == 'nreset', execute=cfg.get('execute', True))
+            self.e = dapprog.DapEngine(self.fake, vdd=cfg['vdd'], dat=cfg['dat'])
+
+        def write(self, b):
+            self.e.write(b)
+
+        def readline(self):
+            return self.e.readline()
+
+        def close(self):
+            self.e.close()
+            return self.sim.close()
+    return DapProc
+
 
 def pattern(i):
     return (i * 0x1235 + 0x0101) & 0x3FFF
@@ -55,11 +84,34 @@ def checksum_cases():
 
 def main():
     build()
+    fails = scenarios(Proc, '')
+    for cfg in (dict(vdd='swdio', dat='nreset', size=64, count=1),      # default wiring, HID-sized packets
+                dict(vdd='swdio', dat='nreset', size=512, count=4),     # CMSIS-DAP v2 high-speed, pipelined
+                dict(vdd='nreset', dat='swdio', size=64, count=1),      # alternative wiring (SWD_Sequence reads)
+                dict(vdd='swdio', dat='nreset', size=64, count=4, execute=False,   # no ExecuteCommands (WCH-LinkE):
+                     sim_args=('keywin=5000',))):                         # key edge 1 USB packet after VDD on
+        tag = (f'[dap vdd={cfg["vdd"]} dat={cfg["dat"]} {cfg["size"]}B x{cfg["count"]}'
+               f'{"" if cfg.get("execute", True) else " no-exec"}] ')
+        fails += scenarios(dap_factory(**cfg), tag)
+    # wiring check (dapprog.py check) on the default wiring
+    s = dap_factory(vdd='swdio', dat='nreset', size=64, count=1)()
+    import io, contextlib
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        ok = dapprog.check(s.e)
+    s.close()
+    print(f'{"PASS" if ok else "FAIL"}  [dap] wiring check ' + out.getvalue().strip().replace(chr(10), ' | ')[:160])
+    fails += not ok
+    print('ALL PASS' if not fails else f'{fails} FAILED')
+    sys.exit(1 if fails else 0)
+
+
+def scenarios(Proc, tag):
     fails = 0
 
     def check(name, cond, detail=''):
         nonlocal fails
-        print(f'{"PASS" if cond else "FAIL"}  {name} {detail}')
+        print(f'{"PASS" if cond else "FAIL"}  {tag}{name} {detail}')
         fails += not cond
 
     # 1) read flash, config and ID areas from a pre-programmed target
@@ -120,9 +172,7 @@ def main():
     p.leave()
     check('late key is rejected', ws != [pattern(i) for i in range(4)], f'{ws}')
     s.close()
-
-    print('ALL PASS' if not fails else f'{fails} FAILED')
-    sys.exit(1 if fails else 0)
+    return fails
 
 
 if __name__ == '__main__':

@@ -11,6 +11,7 @@ programmer so it runs, then reads the results the program left in the data EEPRO
   all       eeprom, sleep, selftest
 
 usage: python tests/hw/hwtest.py --port COM4 {eeprom,eecheck,sleep,selftest,all} [--no-build]
+       python tests/hw/hwtest.py --dap all          (CMSIS-DAP probe: DAPLink, WCH-LinkE in DAP mode)
 PA0/PA1 stay connected to the programmer; only PA2 (LED) is driven by the test programs.
 """
 import argparse, os, subprocess, sys, time
@@ -55,8 +56,8 @@ def build(name):
 
 
 class Chip:
-    def __init__(self, port):
-        self.p = fmdprog.Programmer(port)
+    def __init__(self, args):
+        self.p = fmdprog.open_programmer(args)
 
     def write(self, hexfile):
         self.p.enter()
@@ -171,11 +172,11 @@ TESTS = {'eeprom': t_eeprom, 'eecheck': t_eecheck, 'sleep': t_sleep, 'selftest':
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--port', required=True)
+    fmdprog.add_connection_args(ap)
     ap.add_argument('test', choices=list(TESTS) + ['all'])
     ap.add_argument('--no-build', action='store_true', help='use the HEX files already in examples/hwtest/out')
     args = ap.parse_args()
-    chip = Chip(args.port)
+    chip = Chip(args)
     names = ['eeprom', 'sleep', 'selftest'] if args.test == 'all' else [args.test]
     fails = sum(TESTS[n](chip, args) for n in names)
     print('ALL PASS' if not fails else f'{fails} FAILURES')

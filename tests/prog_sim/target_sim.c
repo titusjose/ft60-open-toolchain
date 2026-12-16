@@ -20,6 +20,9 @@
 #include <string.h>
 
 static uint64_t now_us;
+/* how long after VDD on the first key edge may come: 100 us by default (strict); "keywin=<us>" changes it.
+ * On silicon a 5 ms gap still entered programming mode (docs/PROGRAMMER.md status). */
+static uint64_t key_window = 100;
 static int errors;
 #define ERR(...) do { fprintf(stderr, "target_sim: " __VA_ARGS__); fputc('\n', stderr); errors++; } while (0)
 
@@ -31,6 +34,7 @@ static int vdd, prog_mode;
 static uint64_t vdd_on_at;
 static uint32_t key_bits, key_n;
 static int host_dat = 0, host_dat_out = 1, tgt_dat = 0, clk = 0;
+static int pin_mode;             /* "pins" mode: a released DAT line is pulled high (open-drain wiring) */
 static uint8_t mode;
 static uint32_t addr;
 static uint16_t latch_lo, latch_hi, wbuf;
@@ -113,10 +117,12 @@ static uint8_t read_value(uint8_t op) {
 
 static void tgt_rising_edge(void) {
   if (!vdd) return;
+  int d = host_dat_out ? host_dat : 1;          /* pins mode: released = pulled up */
+  if (!host_dat_out && !pin_mode && !f_read_clk) d = -1;
   if (!prog_mode) {
-    if (!host_dat_out) return;
-    if (key_n == 0 && now_us - vdd_on_at > 100) return;     /* too late: chip already booting */
-    key_bits |= (uint32_t)(host_dat & 1) << key_n;
+    if (d < 0) return;
+    if (key_n == 0 && now_us - vdd_on_at > key_window) return;  /* too late: chip already booting */
+    key_bits |= (uint32_t)(d & 1) << key_n;
     if (++key_n == 16) {
       if (key_bits == 0x1CA3) prog_mode = 1;
       else ERR("bad entry key %04X", key_bits);
@@ -130,8 +136,8 @@ static void tgt_rising_edge(void) {
     if (++f_read_clk > 9) { f_read_clk = 0; f_op = 0xFF; f_n = 0; f_bits = 0; }
     return;
   }
-  if (!host_dat_out) { ERR("clock while nobody drives DAT (op %02X)", f_op); return; }
-  f_bits |= (uint32_t)(host_dat & 1) << f_n;
+  if (d < 0) { ERR("clock while nobody drives DAT (op %02X)", f_op); return; }
+  f_bits |= (uint32_t)(d & 1) << f_n;
   f_n++;
   if (f_n == 5) {
     f_op = f_bits & 0x1F;
@@ -175,20 +181,69 @@ static void hal_irq_on(void) {}
 static void hal_reply(const char *s) { printf("%s\n", s); fflush(stdout); }
 
 #include "fmdprog_core.h"
+#include <stdlib.h>
+
+/* "pins" mode (tests/prog_sim/fake_dap.py): each stdin line is a list of pin operations, 1 us each:
+ *   c/C clock low/high   d/D host drives DAT low/high   z host releases DAT   v/V VDD off/on
+ *   r sample the DAT line   w<us>, wait
+ * The reply line holds the sampled bits ("." if none). Back-powering (CLK or DAT driven high while
+ * VDD is off) is reported as a protocol error. */
+static int line_level(void) {
+  int t = f_read_clk ? tgt_dat : vdd;               /* target drives during reads, else the 10 k pull-up to pin 1 */
+  if (!host_dat_out) return t;
+  if (f_read_clk && host_dat != t) ERR("DAT contention: host drives %d while target drives %d", host_dat, t);
+  return host_dat;
+}
+
+static void pins_line(const char *p) {
+  static char out[8192];
+  size_t n = 0;
+  while (*p) {
+    char c = *p++;
+    switch (c) {
+      case 'c': hal_clk(0); break;
+      case 'C': hal_clk(1); break;
+      case 'd': host_dat_out = 1; host_dat = 0; break;
+      case 'D': host_dat_out = 1; host_dat = 1; break;
+      case 'z': host_dat_out = 0; break;
+      case 'v': hal_vdd(0); break;
+      case 'V': hal_vdd(1); break;
+      case 'r': if (n < sizeof out - 1) out[n++] = (char)('0' + line_level()); break;
+      case 'w': { char *e; now_us += strtoul(p, &e, 10); p = e; if (*p == ',') p++; continue; }
+      default: continue;
+    }
+    now_us++;
+    if (!vdd && (clk || (host_dat_out && host_dat))) ERR("pin driven high while VDD is off (back-powering)");
+  }
+  out[n] = 0;
+  printf("%s\n", n ? out : ".");
+  fflush(stdout);
+}
 
 int main(int argc, char **argv) {
   /* preload: flash[i] = test pattern unless "blank" given; config UCFG0..2 = 0x60 0x01 0x00 */
-  int blank = argc > 1 && strcmp(argv[1], "blank") == 0;
+  int blank = 0;
+  for (int i = 1; i < argc; i++) {
+    if (strcmp(argv[i], "blank") == 0) blank = 1;
+    if (strcmp(argv[i], "pins") == 0) pin_mode = 1;
+    if (strncmp(argv[i], "keywin=", 7) == 0) key_window = strtoull(argv[i] + 7, NULL, 10);
+  }
   for (int i = 0; i < 0x400; i++) flash[i] = blank ? 0x3FFF : (uint16_t)((i * 0x1235 + 0x0101) & 0x3FFF);
   for (int i = 0; i < 0x60; i++) cfg[i] = 0x3FFF;
   cfg[0] = 0x0FD6; cfg[1] = 0x00FB; cfg[2] = 0x05F3; cfg[3] = 0x05FF;           /* as FMD IDE wrote them */
   for (int i = 0; i < 16; i++) cfg[0x10 + i] = (uint16_t)(0x1100 + i * 0x0111) & 0x3FFF;  /* "calibration" */
   cfg[0x16] = 0x0101;
   for (int i = 0; i < 256; i++) eeprom[i] = (uint8_t)(i * 7 + 1);
-  fp_init();
-  hal_reply(FMDPROG_VERSION " ready");
-  int c;
-  while ((c = getchar()) != EOF) fp_feed((uint8_t)c);
+  if (pin_mode) {
+    static char line[1 << 16];
+    host_dat_out = 0;                                 /* probe pins are high-Z before DAP_Connect */
+    while (fgets(line, sizeof line, stdin)) pins_line(line);
+  } else {
+    fp_init();
+    hal_reply(FMDPROG_VERSION " ready");
+    int c;
+    while ((c = getchar()) != EOF) fp_feed((uint8_t)c);
+  }
   for (int i = 0; i < 16; i++)
     if (cfg[0x10 + i] != (i == 6 ? 0x0101 : ((0x1100 + i * 0x0111) & 0x3FFF))) ERR("calibration word 0x%04X changed", 0x2010 + i);
   if (errors) fprintf(stderr, "target_sim: %d protocol errors\n", errors);

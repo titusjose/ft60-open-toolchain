@@ -16,6 +16,9 @@ usage:
   python fmdprog.py --port COM5 compare app.hex       # which encoding does the flash hold?
   python fmdprog.py --port COM5 --experimental write app.hex [--ucfg 0xD6,0xFB,0xF3,0xFF]
   python fmdprog.py --port COM5 --experimental erase  # flash + UCFG only, never calibration
+Instead of --port (fmdprog firmware on an ESP32/Arduino/CH32X033), --dap uses a stock CMSIS-DAP probe
+(DAPLink, WCH-LinkE in DAP mode) through tools/dapprog.py; see docs/PROGRAMMER.md for the wiring:
+  python fmdprog.py --dap ping          # --probe usb|hid|<name part> picks a probe; --dap-vdd/--dap-dat the wiring
 """
 import argparse, os, sys, time
 sys.path.insert(0, os.path.dirname(__file__))
@@ -60,6 +63,8 @@ DEFAULT_UCFG = [0x00D6, 0x00FB, 0x00F3, 0x00FF]
 
 class Programmer:
     def __init__(self, port=None, baud=115200, edge='r', half_us=5, verbose=False, stream=None):
+        """port: serial port of the fmdprog firmware; or stream: any object with write()/readline()
+        (tests/prog_sim, or dapprog.DapEngine for CMSIS-DAP probes)."""
         self.verbose = verbose
         if stream is not None:                          # tests: any object with write()/readline()
             self.s = stream
@@ -201,6 +206,27 @@ def ucfg_words(path, override=None):
     return with_checksum(flash, DEFAULT_UCFG)
 
 
+def add_connection_args(ap):
+    """--port (fmdprog firmware on a serial port) or --dap (CMSIS-DAP probe); see open_programmer."""
+    g = ap.add_mutually_exclusive_group(required=True)
+    g.add_argument('--port', help='serial port of the fmdprog firmware (ESP32-S3, Arduino, CH32X033)')
+    g.add_argument('--dap', action='store_true', help='use a CMSIS-DAP probe (DAPLink, WCH-LinkE in DAP mode)')
+    ap.add_argument('--probe', default='auto', help='which CMSIS-DAP probe: auto, usb (v2), hid (v1) or part of its name')
+    ap.add_argument('--dap-vdd', default='swdio', choices=['swdio', 'nreset', 'tdi'], help='probe pin that powers the chip (default swdio)')
+    ap.add_argument('--dap-dat', default='nreset', choices=['nreset', 'swdio'], help='probe pin wired to ICSPDAT (default nreset)')
+
+
+def open_programmer(a, half_us=5, verbose=False):
+    if a.dap:
+        import dapprog
+        try:
+            eng = dapprog.open_engine(a.probe, vdd=a.dap_vdd, dat=a.dap_dat)
+        except dapprog.DapError as e:
+            sys.exit(f'CMSIS-DAP: {e}')
+        return Programmer(stream=eng, half_us=half_us, verbose=verbose)
+    return Programmer(a.port, half_us=half_us, verbose=verbose)
+
+
 def show(base, ws):
     for i in range(0, len(ws), 8):
         print(f'{base + i:04X}: ' + ' '.join(f'{x:04X}' for x in ws[i:i + 8]))
@@ -228,7 +254,7 @@ def probe(p):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--port', required=True)
+    add_connection_args(ap)
     ap.add_argument('--half-us', type=int, default=5)
     ap.add_argument('--experimental', action='store_true', help='allow erase/write (not yet confirmed on silicon)')
     ap.add_argument('-v', '--verbose', action='store_true')
@@ -250,7 +276,7 @@ def main():
     rw.add_argument('--hold', type=float, default=0, help='keep the port open this many seconds (to measure pins)')
     a = ap.parse_args()
 
-    p = Programmer(a.port, half_us=a.half_us, verbose=a.verbose)
+    p = open_programmer(a, half_us=a.half_us, verbose=a.verbose)
     if a.cmd == 'raw':
         print(p.run(a.script, raw=True))
         time.sleep(a.hold)

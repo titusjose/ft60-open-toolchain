@@ -1,5 +1,6 @@
 import { createKernel, MemoryFs } from "unkernel";
 import { Programmer, readIhex, flashWords, ucfgWords, webSerialTransport } from "./fmdprog.mjs";
+import { requestDapTransport } from "./dap.mjs";
 
 const $ = (id) => document.getElementById(id);
 const log = (s) => { $("log").textContent += s + "\n"; $("log").scrollTop = 1e9; };
@@ -65,6 +66,7 @@ function refresh() {
   $("ping").disabled = !c; $("eeread").disabled = !c; $("flash").disabled = !c || !hexText;
   $("connect").textContent = prog ? "Disconnect" : "Connect programmer";
   $("connect").disabled = busy;
+  $("connectdap").disabled = busy || !!prog; $("dapwiring").disabled = busy || !!prog;
 }
 
 // run one programmer operation at a time; errors go to the log
@@ -144,6 +146,23 @@ $("connect").onclick = async () => {
     log("programmer: " + await prog.run("?", true));
   } catch (e) {
     log(`connect FAILED: ${e.message}. Close other programs using the port (Arduino serial monitor, fmdprog.py).`);
+    prog = null;
+  } finally { busy = false; refresh(); }
+};
+
+$("connectdap").onclick = async () => {
+  if (prog) return;
+  if (!("usb" in navigator) && !("hid" in navigator)) { log("WebUSB/WebHID are not available in this browser (use Chrome or Edge)."); return; }
+  const [vdd, dat] = $("dapwiring").value.split("/");
+  busy = true; refresh();
+  try {
+    const t = await requestDapTransport({ vdd, dat });
+    try { prog = await Programmer.open(t); }
+    catch (e) { await t.close().catch(() => {}); throw e; }
+    log("programmer: " + await prog.run("?", true) + `  [wiring: VDD on ${vdd}, DAT on ${dat}]`);
+  } catch (e) {
+    log(`CMSIS-DAP connect FAILED: ${e.message}. WCH-LinkE: switch it to DAP mode (hold ModeS while plugging in). ` +
+        "Close Keil, MounRiver, WCH-LinkUtility, OpenOCD and fmdprog.py, which hold the probe.");
     prog = null;
   } finally { busy = false; refresh(); }
 };
