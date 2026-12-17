@@ -16,7 +16,8 @@ own driver; the open programmer), `docs/ROADMAP.md` (history, numbers, web/VSCod
 `docs/PROVENANCE.md`. The repo is public (MIT).
 
 ## Environment (Windows host)
-* Vendor IDE: `D:\FMDIDE3.1.1.8` (`FMDCC\bin\clang.exe`, `lld.exe`; headers/ini in `FMDCC\`). Not redistributable.
+* Vendor IDE: `D:\FMDIDE3.1.1.8` (`FMDCC\bin\clang.exe`, `lld.exe`; headers/ini in `FMDCC\`). Not redistributable. Another install folder:
+  env `FMD_IDE_DIR` (read by tools/fmd_vendor.py; FMD's compiler is its `FMDCC` subfolder).
 * Windows SDCC 4.6 at `D:\Program Files\SDCC` (has the pic14 libs Ubuntu strips). Python 3.7 at `python`.
 * WSL `Ubuntu-24.04`, **no passwordless sudo**. gputils comes from Ubuntu .debs unpacked into
   `~/fmdtc/root` (`scripts/wsl_fetch_tools.sh`).

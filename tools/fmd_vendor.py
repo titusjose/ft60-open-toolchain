@@ -3,7 +3,9 @@ import os, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(__file__))
 from pic14dis import read_hex
 
-FMD = os.environ.get('FMDCC', r'D:\FMDIDE3.1.1.8\FMDCC')
+# FMD's IDE folder (env FMD_IDE_DIR); its compiler is in the IDE's FMDCC subfolder. The older variable FMDCC (the
+# compiler folder itself) is still accepted.
+FMD = os.environ.get('FMDCC') or os.path.join(os.environ.get('FMD_IDE_DIR', r'D:\FMDIDE3.1.1.8'), 'FMDCC')
 CLANG = os.path.join(FMD, 'bin', 'clang.exe')
 LLD = os.path.join(FMD, 'bin', 'lld.exe')
 LIB = os.path.join(FMD, 'lib', 'fmdcc-stdlib-sp.a')

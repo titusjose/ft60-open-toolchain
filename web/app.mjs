@@ -44,7 +44,12 @@ void main(void)
     }
 }
 `;
-const SRC_KEY = "fmdcc.src.v2";          // v1 held an older blink that toggled far too fast
+const SRC_KEY = "ft60cc.src.v2";         // v1 held an older blink that toggled far too fast
+// carry over code saved under the key's old name (before the toolchain was renamed ft60cc)
+if (localStorage.getItem(SRC_KEY) === null && localStorage.getItem("fmdcc.src.v2") !== null) {
+  localStorage.setItem(SRC_KEY, localStorage.getItem("fmdcc.src.v2"));
+  localStorage.removeItem("fmdcc.src.v2");
+}
 $("src").value = localStorage.getItem(SRC_KEY) ?? BLINK;
 $("src").addEventListener("input", () => localStorage.setItem(SRC_KEY, $("src").value));
 $("example").onclick = () => { if (confirm("Replace the editor contents with the blink example?")) {
