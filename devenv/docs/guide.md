@@ -29,6 +29,21 @@ The **Welcome** page (FT60 sidebar → Welcome) walks through the same steps.
 
 ![The Welcome page](images/welcome.png)
 
+## Menus
+
+The menu (☰, top left) is arranged for this environment:
+
+| Menu | What is in it |
+|---|---|
+| **File** | New Project Wizard, New Project, Switch Project, Open Local Folder as Project; new, save and close files; Upload Files, Export Workspace |
+| **Edit**, **View** | the usual editor commands; View also opens the FT60 sidebar |
+| **Build** | Build, Build and Flash, Clean, Disassemble, Run in Simulator, Download Firmware |
+| **Program** | Connect and Disconnect Programmer, Flash, Build and Flash, the Programmer page, Read Chip, Check Wiring, Read EEPROM, Read Flash to File, Programmer Connections |
+| **Terminal** | New Terminal, Split Terminal |
+| **Help** | Welcome, Documentation, Programmer Connections, Show All Commands, Keyboard Shortcuts Reference, Changelog, View License, About |
+
+VS Code's menus for other folders and workspaces, debugging and tasks are left out: they have no use here.
+
 ## The chip
 
 FT60F011A-RB pinout (SOP-8, pin 1 next to the dot):

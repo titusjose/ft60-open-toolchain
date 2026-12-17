@@ -53,6 +53,12 @@ await cp(r("licenses"), join(dist, "vscode/licenses"), { recursive: true });
   const start = boot.exec(js)?.[0];
   const create = /([\w$]+)\([\w$]+\.document\.body,\{\.\.\.[\w$]+,/.exec(start ?? "")?.[1];
   const uri = /folderUri:([\w$]+)\.revive\(/.exec(js.slice(0, js.indexOf(start)).slice(-9000))?.[1];
+  // The menu registry and the menu ids, so the page can arrange the menu bar (app/menus.js)
+  const menuRegistry = /([\w$]+)=new class\{constructor\(\)\{this\._commands=new Map;this\._menuItems=new Map/.exec(js)?.[1];
+  const menuId = /([\w$]+)\.appendMenuItem\(([\w$]+)\.MenubarMainMenu,\{submenu:\2\.MenubarFileMenu/.exec(js);
+  if (!menuRegistry || !menuId || menuId[1] !== menuRegistry) {
+    throw new Error("VS Code's menu registry has changed: update the menu patch in scripts/build.mjs");
+  }
   if (!create || !uri || start.length > 2000) {
     throw new Error("VS Code's entry script has changed: update the patch in scripts/build.mjs");
   }
@@ -77,7 +83,7 @@ await cp(r("licenses"), join(dist, "vscode/licenses"), { recursive: true });
     list.push({ extensionPath: e, packageJSON: await json("package.json"), packageNLS: (await json("package.nls.json")) ?? undefined });
   }
   await writeFile(file, js
-    .replace(start, () => `export{${create} as create,${uri} as URI};`)
+    .replace(start, () => `export{${create} as create,${uri} as URI,${menuRegistry} as MenuRegistry,${menuId[2]} as MenuId};`)
     .replace(js.slice(at, end + 1), () => JSON.stringify(list))
     .replace(/\n\/\/# sourceMappingURL=.*/, ""));
 }

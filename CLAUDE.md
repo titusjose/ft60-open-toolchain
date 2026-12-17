@@ -39,6 +39,7 @@ Python start-up costs ~3-10 s on unkernel (blink build 49 s -> 5 s). `npm test` 
 wizard variant and fails on any SDCC warning. Programmer runs on the page (devenv/web/app/programmer.js) using
 web/fmdprog.mjs + web/dap.mjs (copied into dist/app/lib by build.mjs). Opening an fmd: file from activate() must not
 be awaited (it waits for the activation itself: the workbench hangs).
+The menu bar is arranged by devenv/web/app/menus.js (build.mjs also exports VS Code's MenuRegistry and MenuId).
 Web: `web/` (see web/README.md). `node web/unkernel_test.mjs` compiles blink inside unkernel (Linux-in-WASM)
 from the arm64 bundle and must print "HEX IDENTICAL". unkernel `exec` runs as `user` (use sudo).
 

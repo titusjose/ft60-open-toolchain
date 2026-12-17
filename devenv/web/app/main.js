@@ -1,7 +1,8 @@
 // Page bootstrap: open the workspace, start VS Code (VSCodium's web client,
 // served as static files next to this page; scripts/build.mjs makes it export
 // create and URI) and boot Linux. No server is involved beyond static hosting.
-import { create, URI } from "../vscode/out/vs/code/browser/workbench/workbench.js";
+import { create, URI, MenuRegistry, MenuId } from "../vscode/out/vs/code/browser/workbench/workbench.js";
+import { arrangeMenus } from "./menus.js";
 import { WorkspaceStore } from "./workspace-store.js";
 import { Vm } from "./vm.js";
 import { createBridge } from "./bridge.js";
@@ -41,6 +42,7 @@ async function main() {
   globalThis.fmd = { vm, workspace, programmer, call: (id, ...args) => bridge.commands.find((c) => c.id === id).handler(...args) };
 
   splashMsg("Starting editor…");
+  arrangeMenus(MenuRegistry, MenuId);
   const extensionUri = toUri(abs("extensions/fmd/"));
   create(document.body, {
     productConfiguration: {
