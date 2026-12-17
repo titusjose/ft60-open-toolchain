@@ -69,6 +69,9 @@ async function main() {
         publisherUrl: "",
       },
     },
+    // Links into this project's repository (Programmer Connections, About) open without VS Code's "open the
+    // external website?" prompt. Only this repository: other links, e.g. in a project's Markdown, still ask.
+    additionalTrustedDomains: ["https://github.com/titusjose/ft60-open-toolchain"],
     folderUri: URI.from({ scheme: "fmd", path: "/workspace" }),
     additionalBuiltinExtensions: [extensionUri],
     commands: [
