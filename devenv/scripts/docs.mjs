@@ -32,7 +32,8 @@ export async function buildDocs(root, dist) {
   const toc = [];
   // width and height keep the page from jumping while screenshots load
   const images = new Map();
-  for (const f of await readdir(join(root, "docs/images"))) {
+  // (git keeps no empty folders: docs/images may be missing)
+  for (const f of await readdir(join(root, "docs/images")).catch(() => [])) {
     const png = await readFile(join(root, "docs/images", f));
     images.set(f, { w: png.readUInt32BE(16), h: png.readUInt32BE(20) });
   }
@@ -126,6 +127,6 @@ ${changelog}
   const out = join(dist, "docs");
   await mkdir(out, { recursive: true });
   await writeFile(join(out, "index.html"), page);
-  for (const f of ["docs.css", "docs.js", "images"]) await cp(join(root, "docs", f), join(out, f), { recursive: true });
+  for (const f of ["docs.css", "docs.js", "images"]) await cp(join(root, "docs", f), join(out, f), { recursive: true }).catch((e) => { if (f !== "images") throw e; });
   return { commands: documented.size, images: images.size };
 }

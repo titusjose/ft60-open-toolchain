@@ -27,6 +27,8 @@ WebUSB, WebHID and Web Serial.
 
 The **Welcome** page (FT60 sidebar → Welcome) walks through the same steps.
 
+![The Welcome page](images/welcome.png)
+
 ## The chip
 
 FT60F011A-RB pinout (SOP-8, pin 1 next to the dot):
@@ -56,6 +58,8 @@ so code runs at 4 million instructions per second at most.
   status bar) or **in a folder on this computer** (**FT60: Open Local Folder as Project**), where git, another
   editor or a coding agent can use it too.
 
+![The wizard: choose a signal, then click a pin](images/wizard-pins.png)
+
 A project is `src/*.c` and `src/*.h`, a `Makefile` and `.vscode/settings.json`. `make` builds
 `build/app.hex`; `make dis` disassembles it; `make sim` runs it on the simulator; `make clean` removes `build/`.
 
@@ -75,6 +79,8 @@ A project is `src/*.c` and `src/*.h`, a `Makefile` and `.vscode/settings.json`. 
   stops with an error that says so; pointers to functions without arguments work), and `float` (not tested, and
   large for 1K words).
 
+
+
 The code size is printed after each build (`build/app.hex: 73 code words (7.1% of ROM)`). The link map is in
 `build/build/app.pic14.map`.
 
@@ -82,6 +88,8 @@ The code size is printed after each build (`build/app.hex: 73 code words (7.1% o
 
 **FT60: Build** runs `make` in the Linux machine. Compiler errors and warnings go to the *Problems* panel and are
 underlined in the code. The toolchain:
+
+![A syntax error: the missing semicolon on line 13 is reported at the next token, line 14](images/build-error.png)
 
 1. **SDCC** (pic14 back-end, 4.6) compiles each C file to assembly, for a device description of the FT60F01X.
 2. **Optimisation passes** over the whole program: removal of dead instructions and of bank switches the chip
@@ -111,6 +119,10 @@ peripherals).
 
 **FT60: Programmer Connections** draws each one's wiring, with the resistors, and lists the steps. In short:
 
+![WCH-LinkE wiring](images/connections-wch-linke.png)
+
+![DAPLink wiring](images/connections-daplink.png)
+
 - **WCH-LinkE:** TX → pin 1 (powers the chip), RST → 10 kΩ → pin 1 (senses VDD), SWDIO → 220 Ω → pin 3,
   SWCLK → pin 5, GND → pin 8. Switch the probe to DAP mode once (hold ModeS while plugging it in). The browser asks
   for the probe and then for its serial port.
@@ -124,6 +136,8 @@ monitor and other tabs of this page first.
 ## The Programmer page
 
 **FT60: Programmer** shows everything the chip tells about itself, and writes it:
+
+![The Programmer page](images/programmer.png)
 
 - **Read chip** enters programming mode and reads, without writing anything:
   - the **device ID** (word 0x201F) and the **core word** (0x2016; FMD's own programmer accepts it when its high
