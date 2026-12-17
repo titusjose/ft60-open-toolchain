@@ -1,10 +1,12 @@
 # Build the Open FT60F01X Development Environment (devenv/) on every push and pull request, and publish main
 # to Cloudflare Pages.
 #
-# Publishing needs two settings in this GitHub repository (Settings > Secrets and variables > Actions); until
-# they are there, this only builds and tests:
-#   variable CLOUDFLARE_ACCOUNT_ID
-#   secret   CLOUDFLARE_API_TOKEN   (permission: Account > Cloudflare Pages > Edit)
+# Publishing needs two secrets in this GitHub repository (Settings > Secrets and variables > Actions > Secrets);
+# until they are there, this only builds and tests:
+#   CLOUDFLARE_ACCOUNT_ID
+#   CLOUDFLARE_API_TOKEN   (permission: Account > Cloudflare Pages > Edit, this account only)
+# Both are masked in logs and given only to the publish step, which runs only for pushes to main (pull requests,
+# also from forks, never get them).
 # Optional variable FMD_PAGES_PROJECT: the Pages project name (default ft60dev).
 name: Build and deploy
 
@@ -30,6 +32,8 @@ jobs:
         working-directory: devenv
     env:
       PAGES_PROJECT: ${{ vars.FMD_PAGES_PROJECT || 'ft60dev' }}
+      # secrets cannot be tested in `if:`; this says only whether the secret is set
+      CAN_PUBLISH: ${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' && secrets.CLOUDFLARE_API_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -69,14 +73,14 @@ jobs:
       - run: npm run pages
 
       - name: Publish to Cloudflare Pages
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.CLOUDFLARE_ACCOUNT_ID != ''
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && env.CAN_PUBLISH == 'true'
         env:
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           WRANGLER_SEND_METRICS: "false"
         run: |
           set -euo pipefail
-          npm install --global wrangler@4
+          npm install --global wrangler@4.175.0   # a fixed version: an unexpected release never gets the token
           projects=$(wrangler pages project list)
           if ! grep -qE "(^|[^[:alnum:]_-])${PAGES_PROJECT}([^[:alnum:]_.-]|$)" <<< "$projects"; then
             wrangler pages project create "$PAGES_PROJECT" --production-branch=main

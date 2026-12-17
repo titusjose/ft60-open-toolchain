@@ -72,8 +72,9 @@ node ../web/dap_sim_test.mjs               # the browser programmer against the 
 ## Deploying
 
 `.github/workflows/devenv.yml` (repository root) builds every push and publishes `main` to the Cloudflare Pages
-project `ft60dev` (or the variable `FMD_PAGES_PROJECT`), once the repository has the variable
-`CLOUDFLARE_ACCOUNT_ID` and the secret `CLOUDFLARE_API_TOKEN` (permission Account > Cloudflare Pages > Edit). By
+project `ft60dev` (or the variable `FMD_PAGES_PROJECT`), once the repository has the secrets
+`CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` (permission Account > Cloudflare Pages > Edit, this account
+only). Only the publish step gets them, only for pushes to main; logs mask them. By
 hand: `npm run build -- --no-compress && npm run pages && npx wrangler pages deploy dist-pages --project-name ft60dev`.
 
 ## Licenses
