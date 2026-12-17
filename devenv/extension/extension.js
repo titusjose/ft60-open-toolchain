@@ -1,4 +1,4 @@
-// FMD FT60F01X (unkernel): the VS Code side of the FMD Development Environment. It runs in VS Code's web worker
+// FT60F01X (unkernel): the VS Code side of the Open FT60F01X Development Environment. It runs in VS Code's web worker
 // extension host and talks to the page (which owns the Linux VM, the workspace and the programmer on WebUSB /
 // WebHID / Web Serial) through the "fmd.host.*" workbench commands that app/bridge.js registers.
 // Structure adapted from the PY32 Development Environment (same author, MIT).
@@ -268,10 +268,10 @@ async function run(title, cmd, { diagnose = false } = {}) {
     onOutput: (t) => { if (out.length < 4e6) out += t; },
     onExit: (code) => resolveDone(code),
   });
-  const terminal = vscode.window.createTerminal({ name: `FMD: ${title}`, pty, iconPath: new vscode.ThemeIcon("tools") });
+  const terminal = vscode.window.createTerminal({ name: `FT60: ${title}`, pty, iconPath: new vscode.ThemeIcon("tools") });
   current = { terminal, pty, promise, title };
   terminal.show(true);
-  const code = await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: `FMD: ${title}…` }, () => promise);
+  const code = await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: `FT60: ${title}…` }, () => promise);
   if (diagnose) {
     diagnostics.clear();
     for (const [file, ds] of parseSdcc(out)) diagnostics.set(fmdUri(file), ds);
@@ -416,7 +416,8 @@ async function hexInfo() {
 async function programmerPost() {
   if (!programmerPanel) return;
   const c = cfg();
-  panelPost(programmerPanel, { type: "state", prog: state.prog, settings: { kind: c.kind, wiring: c.kind === "dap" ? c.wiring : null }, hex: await hexInfo() });
+  const hostLog = await host("prog.log").catch(() => []);
+  panelPost(programmerPanel, { type: "state", prog: state.prog, settings: { kind: c.kind, wiring: c.kind === "dap" ? c.wiring : null }, hex: await hexInfo(), hostLog });
 }
 function openProgrammer() {
   if (programmerPanel) return programmerPanel.reveal();
@@ -494,7 +495,7 @@ function welcomePost() {
   panelPost(welcomePanel, {
     type: "state", vm: state.vm, prog: state.prog,
     project: st?.mode === "local" ? `folder "${st.folder}"` : `"${st?.project ?? "Browser"}" (in this browser)`,
-    version: vscode.extensions.getExtension("tituslabs.fmd-ft60f01x")?.packageJSON?.version ?? "",
+    version: vscode.extensions.getExtension("tituslabs.ft60f01x-devenv")?.packageJSON?.version ?? "",
     showOnStart: vscode.workspace.getConfiguration("fmd").get("showWelcome", true),
   });
 }
@@ -536,7 +537,7 @@ function projectWizard() {
 }
 
 let docsPanel;
-/** FMD: Documentation / Show Changelog: the site's docs/ page, in an editor tab. */
+/** FT60: Documentation / Show Changelog: the site's docs/ page, in an editor tab. */
 async function openDocs(section = "") {
   const base = (await host("info")).docsUrl;
   const kind = vscode.window.activeColorTheme.kind;
@@ -547,7 +548,7 @@ async function openDocs(section = "") {
 <html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; frame-src ${new URL(base).origin};">
 <style>html,body{margin:0;padding:0;height:100%;overflow:hidden}iframe{border:0;width:100%;height:100vh;display:block}</style><title>Documentation</title></head>
-<body><iframe src="${url}" title="FMD Development Environment documentation"></iframe>
+<body><iframe src="${url}" title="Open FT60F01X Development Environment documentation"></iframe>
 <script nonce="${nonce}">
   // shortcuts typed in the documentation (docs.js sends them): VS Code listens on this window
   addEventListener("message", ({ data, source }) => {
@@ -561,7 +562,7 @@ async function openDocs(section = "") {
     docsPanel.webview.html = html;
     return docsPanel.reveal();
   }
-  docsPanel = vscode.window.createWebviewPanel("fmd.docs", "FMD Documentation", vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true });
+  docsPanel = vscode.window.createWebviewPanel("fmd.docs", "FT60 Documentation", vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true });
   docsPanel.iconPath = vscode.Uri.joinPath(extensionUri, "media", "chip-tab.svg");
   docsPanel.webview.html = html;
   docsPanel.onDidDispose(() => (docsPanel = undefined));
@@ -577,9 +578,9 @@ async function openLocalFolder() {
       const p = await vscode.window.showInformationMessage(`"${r.name}" is empty. Add the starter project to it?`, "Add Starter Project", "Keep Empty");
       if (p === "Add Starter Project") await host("storage.addTemplate");
     }
-    vscode.window.showInformationMessage(`FMD: the project is now the local folder "${r.name}". Changes on disk show up here, and builds write to it.`);
+    vscode.window.showInformationMessage(`FT60: the project is now the local folder "${r.name}". Changes on disk show up here, and builds write to it.`);
   } catch (e) {
-    if (!cancelled(e)) vscode.window.showErrorMessage(`FMD: could not open the folder: ${errMsg(e)}`);
+    if (!cancelled(e)) vscode.window.showErrorMessage(`FT60: could not open the folder: ${errMsg(e)}`);
   }
 }
 
@@ -608,7 +609,7 @@ async function newProject() {
   const local = state.info?.storage?.mode === "local";
   const where = await vscode.window.showQuickPick(
     [
-      { label: "$(browser) In this browser", description: "kept in its storage; switch between projects with FMD: Switch Project", id: "browser" },
+      { label: "$(browser) In this browser", description: "kept in its storage; switch between projects with FT60: Switch Project", id: "browser" },
       { label: "$(folder) In a folder on this computer…", description: "an empty folder; git, other editors and agents can use it", id: "folder" },
     ].sort((a) => (local && a.id === "folder" ? -1 : 0)),
     { title: "Where should the project live?" },
@@ -637,7 +638,7 @@ async function newProject() {
     await openMain();
     vscode.window.setStatusBarMessage(`$(check) ${r.folder ? `Project folder "${r.folder}"` : `Browser project "${name}"`}`, 6000);
   } catch (e) {
-    if (!cancelled(e)) vscode.window.showErrorMessage(`FMD: ${errMsg(e)}`);
+    if (!cancelled(e)) vscode.window.showErrorMessage(`FT60: ${errMsg(e)}`);
     await refreshWorkspace();
   }
 }
@@ -683,9 +684,9 @@ async function openMain() {
 }
 
 async function about() {
-  const version = vscode.extensions.getExtension("tituslabs.fmd-ft60f01x")?.packageJSON?.version ?? "";
+  const version = vscode.extensions.getExtension("tituslabs.ft60f01x-devenv")?.packageJSON?.version ?? "";
   const pick = await vscode.window.showInformationMessage(
-    `FMD FT60F01X Development Environment ${version}`,
+    `Open FT60F01X Development Environment ${version}`,
     {
       modal: true,
       detail: [
@@ -705,18 +706,18 @@ async function about() {
 // ---- UI: status bar and sidebar ------------------------------------------------------------
 function statusBar(context) {
   const item = (id, name, prio) => { const i = vscode.window.createStatusBarItem(id, vscode.StatusBarAlignment.Left, prio); i.name = name; return i; };
-  const storeItem = item("fmd.storage", "FMD Project", 101);
-  const vmItem = item("fmd.vm", "FMD Linux", 100);
+  const storeItem = item("fmd.storage", "FT60 Project", 101);
+  const vmItem = item("fmd.vm", "FT60 Linux", 100);
   vmItem.command = "fmd.info";
-  const progItem = item("fmd.prog", "FMD Programmer", 98);
-  const buildItem = item("fmd.buildBtn", "FMD Build", 97);
+  const progItem = item("fmd.prog", "FT60 Programmer", 98);
+  const buildItem = item("fmd.buildBtn", "FT60 Build", 97);
   buildItem.text = "$(tools) Build";
   buildItem.command = "fmd.build";
-  buildItem.tooltip = "FMD: Build (Ctrl+Shift+B)";
-  const flashItem = item("fmd.flashBtn", "FMD Flash", 96);
+  buildItem.tooltip = "FT60: Build (Ctrl+Shift+B)";
+  const flashItem = item("fmd.flashBtn", "FT60 Flash", 96);
   flashItem.text = "$(zap) Flash";
   flashItem.command = "fmd.flash";
-  flashItem.tooltip = "FMD: Flash (Ctrl+Alt+U)";
+  flashItem.tooltip = "FT60: Flash (Ctrl+Alt+U)";
 
   const update = () => {
     const s = state.vm.state;
@@ -1043,7 +1044,7 @@ async function activate(context) {
     const pick = await vscode.window.showInformationMessage(lines.join("\n"), { modal: true }, "Toolchain versions");
     if (pick === "Toolchain versions") {
       const pty = new GuestPty({ title: "Info", cmd: "sdcc --version | head -1; gpasm -v; python3 --version; echo; ls /opt/ft60cc", keepOpen: true });
-      vscode.window.createTerminal({ name: "FMD: Info", pty }).show();
+      vscode.window.createTerminal({ name: "FT60: Info", pty }).show();
     }
   });
 
@@ -1060,7 +1061,7 @@ async function activate(context) {
         t.show(true);
       }
     })
-    .catch((e) => vscode.window.showErrorMessage(`FMD: Linux did not start: ${e.message}`));
+    .catch((e) => vscode.window.showErrorMessage(`FT60: Linux did not start: ${e.message}`));
 }
 
 function deactivate() {}

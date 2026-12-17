@@ -4,6 +4,10 @@ This project is an independent, open toolchain and programmer for FMD's FT60F01X
 affiliated with or endorsed by FMD (Fremont Micro Devices), WCH (Nanjing Qinheng Microelectronics), Microchip,
 Arm or LCSC. Product names are trademarks of their owners and are used only to say what this works with.
 
+**Names.** The open compiler is called **ft60cc** and the browser IDE the *Open FT60F01X Development Environment*.
+FMD's own compiler is called FMDCC; the names were chosen to differ from it so that nobody takes this project for
+FMD's tools. "FMD" and "FT60F01X" are used only to say which chips this works with.
+
 This page records how each kind of knowledge was obtained and what was deliberately left out, so anyone can
 check that the repository contains only original work plus facts needed for interoperability. It is not legal
 advice.

@@ -1,4 +1,4 @@
-// FMD: Welcome: what this is, and the first steps (create, build, wire, flash, read the chip).
+// FT60: Welcome: what this is, and the first steps (create, build, wire, flash, read the chip).
 import { PROGRAMMERS } from "./boards.js";
 import { chipSvg } from "./diagram.js";
 
@@ -13,7 +13,7 @@ function render() {
   app.innerHTML = `
 <div class="row" style="align-items:flex-start;gap:28px">
 <div style="flex:1;min-width:320px">
-  <h1>FMD FT60F01X Development Environment</h1>
+  <h1>Open FT60F01X Development Environment</h1>
   <p class="muted">Version ${esc(st.version)} · open source (MIT) · runs entirely in this browser tab</p>
   <p>Write C for FMD's <b>FT60F01X</b> 8-bit microcontrollers (FT60F010A/011A/012A/013A; the SOP-8 FT60F011A-RB is the
   main target), build it with an open toolchain, and write it to the chip from the browser. Nothing is installed and

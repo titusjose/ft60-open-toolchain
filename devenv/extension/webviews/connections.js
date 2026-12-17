@@ -1,4 +1,4 @@
-// FMD: Programmer Connections: how to wire each supported programmer to the FT60F011A-RB, drawn.
+// FT60: Programmer Connections: how to wire each supported programmer to the FT60F011A-RB, drawn.
 import { PROGRAMMERS, SOP8 } from "./boards.js";
 import { wiringSvg } from "./diagram.js";
 

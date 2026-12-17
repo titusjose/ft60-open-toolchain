@@ -65,7 +65,7 @@ export async function buildDocs(root, dist) {
   toc.push({ id: "commands", html: "Command reference", depth: 2 });
   const keyOf = (id) => (keybindings ?? []).filter((k) => k.command === id).map((k) => k.key.split("+").map((x) => `<kbd>${esc(x.length === 1 ? x.toUpperCase() : x[0].toUpperCase() + x.slice(1))}</kbd>`).join("+")).join(" or ");
   let ref = `<h2 id="commands">Command reference</h2>
-<p>Open the command palette with <kbd>F1</kbd> or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> and type <b>FMD</b> to see every command. The most used ones are also in the FMD sidebar and the status bar.</p>
+<p>Open the command palette with <kbd>F1</kbd> or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> and type <b>FT60</b> to see every command. The most used ones are also in the FT60 sidebar and the status bar.</p>
 <p><label class="filter">Find a command <input type="search" id="filter" autocomplete="off"></label> <span id="count" role="status"></span></p>`;
   for (const g of groups) {
     const gid = "commands-" + slug(g.title);
@@ -74,7 +74,7 @@ export async function buildDocs(root, dist) {
     for (const c of g.commands) {
       const m = commands.find((x) => x.command === c.id);
       const keys = keyOf(c.id);
-      ref += `<article class="cmd" id="${esc(c.id)}"><h4>FMD: ${esc(m.title)}</h4>
+      ref += `<article class="cmd" id="${esc(c.id)}"><h4>FT60: ${esc(m.title)}</h4>
 <p>${inline(c.use)}</p>
 ${c.how?.length ? `<ol>${c.how.map((s) => `<li>${inline(s)}</li>`).join("")}</ol>` : ""}
 ${c.note ? `<p class="hint">${inline(c.note)}</p>` : ""}
@@ -86,7 +86,7 @@ ${c.note ? `<p class="hint">${inline(c.note)}</p>` : ""}
   toc.push({ id: "settings", html: "Settings", depth: 2 });
   const props = Object.entries(configuration.properties);
   const settings = `<h2 id="settings">Settings</h2>
-<p>Open <b>Settings</b> with <kbd>Ctrl</kbd>+<kbd>,</kbd> and search for <b>fmd</b>. A project keeps its own in <code>.vscode/settings.json</code>.</p>
+<p>Open <b>Settings</b> with <kbd>Ctrl</kbd>+<kbd>,</kbd> and search for <b>fmd</b> (the settings' prefix). A project keeps its own in <code>.vscode/settings.json</code>.</p>
 <div class="scroll"><table><thead><tr><th>Setting</th><th>Default</th><th>What it does</th></tr></thead><tbody>${props
     .map(([k, v]) => `<tr><td><code>${esc(k)}</code></td><td><code>${esc(JSON.stringify(v.default))}</code></td><td>${esc(v.description)}</td></tr>`)
     .join("")}</tbody></table></div>`;
@@ -101,7 +101,7 @@ ${c.note ? `<p class="hint">${inline(c.note)}</p>` : ""}
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FMD FT60F01X Development Environment: documentation</title>
+<title>Open FT60F01X Development Environment: documentation</title>
 <link rel="stylesheet" href="docs.css">
 <script>
   const q = new URLSearchParams(location.search);
@@ -111,7 +111,7 @@ ${c.note ? `<p class="hint">${inline(c.note)}</p>` : ""}
 </head>
 <body>
 <a class="skip" href="#top">Skip to content</a>
-<nav aria-label="Contents"><p class="brand"><b>FMD FT60F01X Development Environment</b><br>Version ${esc(manifest.version)}</p><ul>${nav}</ul></nav>
+<nav aria-label="Contents"><p class="brand"><b>Open FT60F01X Development Environment</b><br>Version ${esc(manifest.version)}</p><ul>${nav}</ul></nav>
 <main id="top">
 ${guide}
 ${ref}

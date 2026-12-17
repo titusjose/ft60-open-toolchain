@@ -1,4 +1,4 @@
-// FMD: New Project Wizard: pick what to make, click the pins on a drawing of the chip, name the project.
+// FT60: New Project Wizard: pick what to make, click the pins on a drawing of the chip, name the project.
 import { KINDS, DEFAULT_PINS, validate, generate } from "./codegen.js";
 import { PIN_USE } from "./boards.js";
 import { chipSvg } from "./diagram.js";
@@ -80,7 +80,7 @@ function step3() {
   return `<h1>${esc(k.title)}</h1>
 <p class="muted">Step 3 of 3: name the project and choose where it lives.</p>
 <p><label>Project name<br><input type="text" id="name" value="${esc(st.name)}" size="40"></label></p>
-<p><label><input type="radio" name="where" value="browser" ${st.where === "browser" ? "checked" : ""}> In this browser <span class="muted">(kept in its storage; switch with FMD: Switch Project)</span></label><br>
+<p><label><input type="radio" name="where" value="browser" ${st.where === "browser" ? "checked" : ""}> In this browser <span class="muted">(kept in its storage; switch with FT60: Switch Project)</span></label><br>
 <label><input type="radio" name="where" value="folder" ${st.where === "folder" ? "checked" : ""}> In an empty folder on this computer <span class="muted">(git, other editors and agents can use it)</span></label></p>
 ${st.error ? `<p class="bad">${esc(st.error)}</p>` : ""}
 <p class="row"><button class="secondary" id="back">Back</button><button id="create" ${st.creating ? "disabled" : ""}>${st.creating ? "Creating…" : "Create project"}</button></p>

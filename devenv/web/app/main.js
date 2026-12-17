@@ -10,7 +10,7 @@ import { ProgrammerHost } from "./programmer.js";
 const config = window.FMD_CONFIG ?? {};
 const pageBase = new URL(".", location.href); // where index.html is
 const abs = (p) => new URL(p, pageBase);
-export const APP_NAME = "FMD FT60F01X Dev Environment";
+export const APP_NAME = "Open FT60F01X Dev Environment";
 const WINDOW_INDICATOR_MENU = 1; // VS Code's web API: Menu.StatusBarWindowIndicatorMenu
 const toUri = (u) => URI.from({ scheme: u.protocol.slice(0, -1), authority: u.host, path: u.pathname.replace(/\/$/, "") });
 
@@ -58,7 +58,7 @@ async function main() {
       // Webviews from this origin (the default is Microsoft's CDN, which a
       // cross-origin isolated page could not frame).
       webviewContentExternalBaseUrlTemplate: abs("vscode/out/vs/workbench/contrib/webview/browser/pre/").href,
-      extensionEnabledApiProposals: { "tituslabs.fmd-ft60f01x": ["fileSearchProvider"] },
+      extensionEnabledApiProposals: { "tituslabs.ft60f01x-devenv": ["fileSearchProvider"] },
       // VSCodium has Open VSX built in; undefined turns the gallery off
       extensionsGallery: config.openVsx === false ? undefined : {
         serviceUrl: "https://open-vsx.org/vscode/gallery",
@@ -103,9 +103,9 @@ async function main() {
       "workbench.editor.enablePreviewFromQuickOpen": false,
       "workbench.editor.enablePreviewFromCodeNavigation": false,
       // the terminal panel's + opens a bash shell in the same Linux machine
-      "terminal.integrated.defaultProfile.linux": "bash (FMD Linux)",
-      "terminal.integrated.defaultProfile.windows": "bash (FMD Linux)",
-      "terminal.integrated.defaultProfile.osx": "bash (FMD Linux)",
+      "terminal.integrated.defaultProfile.linux": "bash (FT60 Linux)",
+      "terminal.integrated.defaultProfile.windows": "bash (FT60 Linux)",
+      "terminal.integrated.defaultProfile.osx": "bash (FT60 Linux)",
       "files.autoSave": "afterDelay",
       "files.autoSaveDelay": 500,
       "files.exclude": { "**/build/build": true },

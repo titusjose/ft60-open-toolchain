@@ -1,4 +1,4 @@
-// FMD: Programmer: connect a programmer, read what the chip tells about itself (ID area, configuration words,
+// FT60: Programmer: connect a programmer, read what the chip tells about itself (ID area, configuration words,
 // EEPROM, flash) and write the project's HEX. The extension does the work (fmd.host.prog.* on the page).
 const vscode = acquireVsCodeApi();
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -80,7 +80,9 @@ ${st.hex ? (st.hex.exists ? `<span class="muted">(built ${esc(st.hex.when)})</sp
 <span class="muted">Address 0xFF is used by eeprom_init().</span></div>
 ${st.eeprom ? `<div class="card hexdump" style="margin-top:10px">${esc(hexdump(st.eeprom))}</div>` : ""}
 <h2>Log</h2>
-<div class="log">${esc(st.log.slice(-60).join("\n")) || "—"}</div>`;
+<div class="log">${esc(st.log.slice(-40).join("\n")) || "—"}</div>
+<h3>Programmer log (connection steps and the commands sent)</h3>
+<div class="log">${esc((st.hostLog ?? []).slice(-60).join("\n")) || "—"}</div>`;
   const on = (id, f) => { const e = document.getElementById(id); if (e) e.onclick = f; };
   on("wiring", () => send("command", { id: "fmd.connections" }));
   on("connect", () => { const [kind, wiring] = document.getElementById("kind").value.split("/"); st.error = ""; send("connect", { kind, wiring: wiring || undefined }); });
@@ -102,7 +104,7 @@ function chipText(c) {
 }
 
 addEventListener("message", ({ data: m }) => {
-  if (m.type === "state") { st.prog = m.prog; if (m.settings) st.settings = m.settings; if (m.hex) st.hex = m.hex; }
+  if (m.type === "state") { st.prog = m.prog; if (m.settings) st.settings = m.settings; if (m.hex) st.hex = m.hex; if (m.hostLog) st.hostLog = m.hostLog; }
   else if (m.type === "busy") st.busy = m.text;
   else if (m.type === "chip") { st.chip = m.chip; st.error = ""; }
   else if (m.type === "eeprom") st.eeprom = m.bytes;

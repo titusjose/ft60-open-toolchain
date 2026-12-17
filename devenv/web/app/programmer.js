@@ -8,6 +8,21 @@
 import { Programmer, readIhex, flashWords, ucfgWords, webSerialTransport } from "./lib/fmdprog.mjs";
 import { webUsbDevice, webHidDevice, dapTransport, uartFromSerialPort, USB_FILTERS } from "./lib/dap.mjs";
 
+/** A button on the page; resolves when it is clicked (a fresh user gesture for the browser's device dialogs). */
+function askClick(text, label) {
+  return new Promise((resolve, reject) => {
+    const box = document.createElement("div");
+    box.className = "fmd-gesture";
+    box.innerHTML = `<div><p></p><button class="go"></button> <button class="cancel">Cancel</button></div>`;
+    box.querySelector("p").textContent = text;
+    box.querySelector(".go").textContent = label;
+    document.body.append(box);
+    box.querySelector(".go").onclick = () => { box.remove(); resolve(); };
+    box.querySelector(".cancel").onclick = () => { box.remove(); reject(new Error("cancelled")); };
+  });
+}
+const gestureError = (e) => e?.name === "SecurityError" || /gesture|activation/i.test(String(e?.message));
+
 const hx = (v, n = 4) => v.toString(16).toUpperCase().padStart(n, "0");
 const WIRINGS = { swdio: ["swdio", "nreset"], nreset: ["nreset", "swdio"], uart: ["uart", "swdio"] };
 const PROBE_VENDORS = [0x1a86, 0x0d28, 0x2e8a, 0xc251, 0x1fc9, 0x03eb, 0x2a86, 0x6666];
@@ -67,13 +82,30 @@ export class ProgrammerHost {
       this.transport = t;
     } else {
       const [vdd, dat] = WIRINGS[wiring] ?? WIRINGS.swdio;
+      this.#log(`connecting a CMSIS-DAP probe, wiring ${wiring}: choose the probe`);
       const raw = await this.#requestProbe(wiring === "uart");
+      this.#log(`probe: ${raw.dev.name}`);
       let uart = null;
       if (vdd === "uart") {
-        try { uart = await uartFromSerialPort(await this.#probeSerialPort(raw.usb)); }
-        catch (e) { await raw.dev.close().catch(() => {}); throw e; }
+        try {
+          const port = await this.#probeSerialPort(raw.usb);
+          this.#log(`serial port: ${JSON.stringify(port.getInfo?.() ?? {})}, opening at 1200 baud`);
+          uart = await uartFromSerialPort(port);
+        } catch (e) {
+          this.#log(`serial port: ${e.name ?? ""} ${e.message}`);
+          await raw.dev.close().catch(() => {});
+          throw e;
+        }
       }
-      const t = await dapTransport(raw.dev, { vdd, dat, uart });
+      let t;
+      try { t = await dapTransport(raw.dev, { vdd, dat, uart }); }
+      catch (e) {
+        this.#log(`probe set-up: ${e.message}`);
+        await raw.dev.close().catch(() => {});
+        await uart?.close().catch(() => {});
+        throw e;
+      }
+      this.#log(`probe ready: ${JSON.stringify(t.probe)}`);
       try { this.prog = await Programmer.open(t, { log: (s) => this.#log(s) }); }
       catch (e) { await t.close().catch(() => {}); throw e; }
       this.label = raw.dev.name;
@@ -110,7 +142,28 @@ export class ProgrammerHost {
     const known = (await navigator.serial.getPorts()).filter(match);
     if (known.length === 1) return known[0];
     const filters = usb ? [{ usbVendorId: usb.vendorId, usbProductId: usb.productId }] : [];
-    return navigator.serial.requestPort({ filters });
+    const ask = async (f) => {
+      try {
+        return await navigator.serial.requestPort({ filters: f });
+      } catch (e) {
+        // Picking the probe took longer than the browser's click window, so it refuses a second dialog: ask for
+        // a new click for this one only (the probe stays open)
+        if (!gestureError(e)) throw e;
+        this.#log("the browser needs a new click for the serial port dialog");
+        await askClick("The WCH-LinkE also needs its serial port (its TX pin powers the chip). Click to choose it: the port of the same WCH-Link device (on Windows a COM port).", "Choose the WCH-LinkE's serial port");
+        return navigator.serial.requestPort({ filters: f });
+      }
+    };
+    try {
+      return await ask(filters);
+    } catch (e) {
+      if (e.name !== "NotFoundError" || !filters.length) throw e;
+      // Nothing chosen: the list was empty (on Windows the browser may not see the port's USB IDs) or the dialog
+      // was closed. Offer every serial port.
+      this.#log("no port matched the probe's USB IDs (or none was chosen): offering every serial port");
+      await askClick("No serial port was chosen. The browser may not have matched the WCH-LinkE's port to the probe: choose it from all serial ports (the WCH-Link's COM port, the one the Python tools use).", "Show all serial ports");
+      return navigator.serial.requestPort({ filters: [] });
+    }
   }
 
   async disconnect() {
@@ -121,7 +174,7 @@ export class ProgrammerHost {
   }
 
   async #with(fn) {
-    if (!this.prog) throw new Error("No programmer connected: connect one first (FMD: Connect Programmer)");
+    if (!this.prog) throw new Error("No programmer connected: connect one first (FT60: Connect Programmer)");
     if (this.busy) throw new Error("The programmer is busy");
     this.busy = true; this.#changed();
     try { return await fn(this.prog); }

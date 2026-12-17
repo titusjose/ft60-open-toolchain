@@ -9,7 +9,7 @@
           "Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>.",
           "Read the size line at the end: `build/app.hex: N code words (x% of ROM)`."
         ],
-        "where": "status bar, FMD sidebar, editor title"
+        "where": "status bar, FT60 sidebar, editor title"
       },
       {
         "id": "fmd.flash",
@@ -18,27 +18,27 @@
           "Wire and connect a programmer.",
           "Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>U</kbd>."
         ],
-        "where": "status bar, FMD sidebar, editor title"
+        "where": "status bar, FT60 sidebar, editor title"
       },
       {
         "id": "fmd.buildAndFlash",
         "use": "Build, and flash if the build succeeds.",
-        "where": "FMD sidebar"
+        "where": "FT60 sidebar"
       },
       {
         "id": "fmd.clean",
         "use": "Remove the `build/` folder (`make clean`).",
-        "where": "FMD sidebar"
+        "where": "FT60 sidebar"
       },
       {
         "id": "fmd.disassemble",
         "use": "Show the built program as FMD instructions, each with its Microchip (PIC14) name.",
-        "where": "FMD sidebar"
+        "where": "FT60 sidebar"
       },
       {
         "id": "fmd.simulate",
         "use": "Run the built program on the instruction-set simulator (`make sim`): core, Timer0, interrupts and EEPROM.",
-        "where": "FMD sidebar"
+        "where": "FT60 sidebar"
       }
     ]
   },
@@ -52,7 +52,7 @@
           "Choose the programmer.",
           "Pick the device in the browser's dialog (the WCH-LinkE asks twice: the probe, then its serial port)."
         ],
-        "where": "status bar (No programmer), FMD sidebar"
+        "where": "status bar (No programmer), FT60 sidebar"
       },
       {
         "id": "fmd.disconnectProgrammer",
@@ -62,7 +62,7 @@
       {
         "id": "fmd.programmer",
         "use": "The Programmer page: connect, read the chip's ID and configuration, check the wiring, read the EEPROM and the flash, and write the program.",
-        "where": "FMD sidebar, Chip view, status bar"
+        "where": "FT60 sidebar, Chip view, status bar"
       },
       {
         "id": "fmd.readChip",
@@ -77,7 +77,7 @@
       {
         "id": "fmd.readEeprom",
         "use": "Read the 256 bytes of data EEPROM and show them as a hex dump.",
-        "where": "FMD sidebar, Programmer page"
+        "where": "FT60 sidebar, Programmer page"
       },
       {
         "id": "fmd.readFlash",
@@ -87,7 +87,7 @@
       {
         "id": "fmd.connections",
         "use": "Drawings of how to wire each supported programmer to the FT60F011A-RB, with the resistors, the steps and notes.",
-        "where": "FMD sidebar, Welcome page"
+        "where": "FT60 sidebar, Welcome page"
       }
     ]
   },
@@ -97,7 +97,7 @@
       {
         "id": "fmd.welcome",
         "use": "The introduction page: what this is, the first steps, the supported programmers.",
-        "where": "FMD sidebar, bottom-left menu"
+        "where": "FT60 sidebar, bottom-left menu"
       },
       {
         "id": "fmd.projectWizard",
@@ -107,12 +107,12 @@
           "Choose a signal (LED, Button), then click a pin.",
           "Name the project and press **Create project**."
         ],
-        "where": "FMD sidebar, bottom-left menu"
+        "where": "FT60 sidebar, bottom-left menu"
       },
       {
         "id": "fmd.newProject",
         "use": "Start from the starter project (blink) or from one of the examples: button, breathing LED, chaser, EEPROM counter, low-power blink.",
-        "where": "FMD sidebar, bottom-left menu"
+        "where": "FT60 sidebar, bottom-left menu"
       },
       {
         "id": "fmd.switchProject",
@@ -126,12 +126,12 @@
       {
         "id": "fmd.openLocalFolder",
         "use": "Work on a folder on your computer instead of browser storage, so git, another editor or a coding agent can use the same files.",
-        "where": "FMD sidebar, bottom-left menu"
+        "where": "FT60 sidebar, bottom-left menu"
       },
       {
         "id": "fmd.useBrowserStorage",
         "use": "Go back to the projects kept in this browser. The local folder stays as it is.",
-        "where": "FMD sidebar"
+        "where": "FT60 sidebar"
       },
       {
         "id": "fmd.resetWorkspace",
@@ -145,7 +145,7 @@
       {
         "id": "fmd.downloadFirmware",
         "use": "Save `build/app.hex` to your computer, for any FT60F01X programmer.",
-        "where": "FMD sidebar"
+        "where": "FT60 sidebar"
       },
       {
         "id": "fmd.download",
@@ -160,7 +160,7 @@
       {
         "id": "fmd.exportWorkspace",
         "use": "Save the whole project (without `build/`) as a `.tar.gz`.",
-        "where": "FMD sidebar"
+        "where": "FT60 sidebar"
       }
     ]
   },
@@ -170,7 +170,7 @@
       {
         "id": "fmd.docs",
         "use": "This documentation, in an editor tab.",
-        "where": "FMD sidebar, Help menu"
+        "where": "FT60 sidebar, Help menu"
       },
       {
         "id": "fmd.docsInBrowser",
@@ -184,7 +184,7 @@
       {
         "id": "fmd.about",
         "use": "Version, license and what the environment is built with.",
-        "where": "FMD sidebar, Help > About"
+        "where": "FT60 sidebar, Help > About"
       },
       {
         "id": "fmd.info",

@@ -1,8 +1,8 @@
 {
-  "name": "fmd-development-environment",
+  "name": "ft60-development-environment",
   "version": "0.1.0",
   "private": true,
-  "description": "FMD FT60F01X Development Environment by TITUSLabs: a browser-only IDE for FMD FT60F01X microcontrollers. VSCodium (open-source VS Code) + the open ft60cc toolchain (SDCC, gputils) on unkernel (Linux in WebAssembly), flashing through CMSIS-DAP probes (WebUSB/WebHID) or the fmdprog firmware (Web Serial).",
+  "description": "Open FT60F01X Development Environment by TITUSLabs: a browser-only IDE for FMD FT60F01X microcontrollers. VSCodium (open-source VS Code) + the open ft60cc toolchain (SDCC, gputils) on unkernel (Linux in WebAssembly), flashing through CMSIS-DAP probes (WebUSB/WebHID) or the fmdprog firmware (Web Serial).",
   "type": "module",
   "license": "MIT",
   "scripts": {

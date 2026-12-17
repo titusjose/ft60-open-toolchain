@@ -1,6 +1,6 @@
 {
-  "name": "fmd-ft60f01x",
-  "displayName": "FMD FT60F01X Development Environment",
+  "name": "ft60f01x-devenv",
+  "displayName": "Open FT60F01X Development Environment",
   "description": "FT60F01X development in the browser: the open C toolchain (SDCC + ft60cc) on Linux in WebAssembly (unkernel), flashing through CMSIS-DAP probes or the fmdprog firmware (WebUSB / Web Serial).",
   "publisher": "tituslabs",
   "version": "0.1.0",
@@ -28,12 +28,12 @@
         "formatting": {
           "label": "${path}",
           "separator": "/",
-          "workspaceSuffix": "FMD"
+          "workspaceSuffix": "FT60"
         }
       }
     ],
     "configuration": {
-      "title": "FMD",
+      "title": "FT60",
       "properties": {
         "fmd.programmer.kind": {
           "type": "string",
@@ -46,7 +46,7 @@
             "the fmdprog firmware (ESP32-S3, Arduino Nano, CH32X033) over Web Serial"
           ],
           "default": "dap",
-          "description": "The kind of programmer that FMD: Connect Programmer suggests first."
+          "description": "The kind of programmer that FT60: Connect Programmer suggests first."
         },
         "fmd.programmer.wiring": {
           "type": "string",
@@ -61,7 +61,7 @@
             "WCH-LinkE (stock firmware): TX powers the chip, RST senses VDD, data on SWDIO"
           ],
           "default": "swdio",
-          "description": "How a CMSIS-DAP probe is wired to the chip (see FMD: Programmer Connections)."
+          "description": "How a CMSIS-DAP probe is wired to the chip (see FT60: Programmer Connections)."
         },
         "fmd.programmer.baud": {
           "type": "number",
@@ -84,199 +84,199 @@
       {
         "command": "fmd.build",
         "title": "Build",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(tools)"
       },
       {
         "command": "fmd.flash",
         "title": "Flash",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(zap)"
       },
       {
         "command": "fmd.buildAndFlash",
         "title": "Build and Flash",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(rocket)"
       },
       {
         "command": "fmd.clean",
         "title": "Clean",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(trash)"
       },
       {
         "command": "fmd.disassemble",
         "title": "Disassemble",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(list-flat)"
       },
       {
         "command": "fmd.simulate",
         "title": "Run in Simulator",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(debug-alt)"
       },
       {
         "command": "fmd.connectProgrammer",
         "title": "Connect Programmer\u2026",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(plug)"
       },
       {
         "command": "fmd.disconnectProgrammer",
         "title": "Disconnect Programmer",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(debug-disconnect)"
       },
       {
         "command": "fmd.programmer",
         "title": "Programmer",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(circuit-board)"
       },
       {
         "command": "fmd.readChip",
         "title": "Read Chip",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(search)"
       },
       {
         "command": "fmd.checkWiring",
         "title": "Check Wiring",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(pulse)"
       },
       {
         "command": "fmd.readEeprom",
         "title": "Read EEPROM",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(database)"
       },
       {
         "command": "fmd.readFlash",
         "title": "Read Flash to File",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(cloud-download)"
       },
       {
         "command": "fmd.connections",
         "title": "Programmer Connections",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(type-hierarchy)"
       },
       {
         "command": "fmd.welcome",
         "title": "Welcome",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(home)"
       },
       {
         "command": "fmd.projectWizard",
         "title": "New Project Wizard\u2026",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(wand)"
       },
       {
         "command": "fmd.newProject",
         "title": "New Project\u2026",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(new-folder)"
       },
       {
         "command": "fmd.switchProject",
         "title": "Switch Project\u2026",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(repo)"
       },
       {
         "command": "fmd.deleteProject",
         "title": "Delete Browser Project\u2026",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(trash)"
       },
       {
         "command": "fmd.openLocalFolder",
         "title": "Open Local Folder as Project\u2026",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(folder)"
       },
       {
         "command": "fmd.useBrowserStorage",
         "title": "Use Browser Storage",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(browser)"
       },
       {
         "command": "fmd.docs",
         "title": "Documentation",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(book)"
       },
       {
         "command": "fmd.docsInBrowser",
         "title": "Open Documentation in a Browser Tab",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(link-external)"
       },
       {
         "command": "fmd.changelog",
         "title": "Show Changelog",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(history)"
       },
       {
         "command": "fmd.about",
         "title": "About",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(info)"
       },
       {
         "command": "fmd.info",
         "title": "Linux Status",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(vm)"
       },
       {
         "command": "fmd.newTerminal",
         "title": "New bash Terminal",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(terminal-bash)"
       },
       {
         "command": "fmd.download",
         "title": "Download File",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(cloud-download)"
       },
       {
         "command": "fmd.downloadFirmware",
         "title": "Download Firmware (.hex)",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(cloud-download)"
       },
       {
         "command": "fmd.upload",
         "title": "Upload Files\u2026",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(cloud-upload)"
       },
       {
         "command": "fmd.exportWorkspace",
         "title": "Export Workspace (.tar.gz)",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(archive)"
       },
       {
         "command": "fmd.resetWorkspace",
         "title": "Reset Workspace to the Starter Project",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(discard)"
       },
       {
         "command": "fmd.copyValue",
         "title": "Copy Value",
-        "category": "FMD",
+        "category": "FT60",
         "icon": "$(copy)"
       }
     ],
@@ -389,7 +389,7 @@
       "activitybar": [
         {
           "id": "fmd",
-          "title": "FMD FT60F01X",
+          "title": "FT60F01X",
           "icon": "media/chip.svg"
         }
       ]
@@ -416,7 +416,7 @@
       "profiles": [
         {
           "id": "fmd.linux",
-          "title": "bash (FMD Linux)",
+          "title": "bash (FT60 Linux)",
           "icon": "terminal-bash"
         }
       ]

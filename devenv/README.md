@@ -1,4 +1,4 @@
-# FMD FT60F01X Development Environment
+# Open FT60F01X Development Environment
 
 A static web app for developing firmware for FMD **FT60F01X** microcontrollers (FT60F010A/011A/012A/013A; main
 target the SOP-8 FT60F011A-RB), with no backend:
@@ -35,7 +35,7 @@ npm start         # fetches VSCodium, assembles dist/, serves http://127.0.0.1:8
 ```
 
 Open it in **Chrome or Edge 137+** (unkernel needs JSPI; WebUSB, WebHID and Web Serial are Chromium-only). The user
-guide is in the app (**FMD: Documentation**) and at `/docs/`; its source is `docs/guide.md`.
+guide is in the app (**FT60: Documentation**) and at `/docs/`; its source is `docs/guide.md`.
 
 ## Layout
 
@@ -72,9 +72,9 @@ node ../web/dap_sim_test.mjs               # the browser programmer against the 
 ## Deploying
 
 `.github/workflows/devenv.yml` (repository root) builds every push and publishes `main` to the Cloudflare Pages
-project `fmddev` (or the variable `FMD_PAGES_PROJECT`), once the repository has the variable
+project `ft60dev` (or the variable `FMD_PAGES_PROJECT`), once the repository has the variable
 `CLOUDFLARE_ACCOUNT_ID` and the secret `CLOUDFLARE_API_TOKEN` (permission Account > Cloudflare Pages > Edit). By
-hand: `npm run build -- --no-compress && npm run pages && npx wrangler pages deploy dist-pages --project-name fmddev`.
+hand: `npm run build -- --no-compress && npm run pages && npx wrangler pages deploy dist-pages --project-name ft60dev`.
 
 ## Licenses
 

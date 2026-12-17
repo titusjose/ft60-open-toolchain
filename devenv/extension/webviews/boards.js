@@ -47,7 +47,7 @@ export const PROGRAMMERS = [
     steps: [
       "Switch the probe to DAP mode once: hold ModeS while plugging it in (or WCH-LinkUtility → Active WCH-Link mode → DAP). The blue LED stays on when it is idle in DAP mode.",
       "Wire it as shown. With only female-female jumpers, put the chip on a breadboard (or an SOP-8 adapter) and make the 10 kΩ and 220 Ω joints there.",
-      "Connect: FMD: Connect Programmer → WCH-LinkE. The browser asks twice: for the probe (USB) and for its serial port (the TX pin).",
+      "Connect: FT60: Connect Programmer → WCH-LinkE. The browser asks twice: for the probe (USB) and for its serial port (the TX pin).",
     ],
     notes: [
       "The chip is powered whenever the probe is plugged in (TX idles high).",
@@ -73,7 +73,7 @@ export const PROGRAMMERS = [
     ],
     steps: [
       "Plug the DAPLink into USB with its RST wire disconnected, then connect RST. (This wiring holds RST low; at power-up that starts the DAPLink's bootloader, a MAINTENANCE drive, instead of the probe.)",
-      "Connect: FMD: Connect Programmer → DAPLink.",
+      "Connect: FT60: Connect Programmer → DAPLink.",
     ],
     notes: [
       "3V3 and 5V stay unconnected.",
@@ -111,7 +111,7 @@ export const PROGRAMMERS = [
     extra: [{ part: "capacitor", value: "100 nF", from: 1, to: 8, why: "decoupling" }],
     steps: [
       "Flash programmer/firmware/fmdprog/fmdprog.ino to the ESP32-S3 with the Arduino IDE.",
-      "Connect: FMD: Connect Programmer → fmdprog firmware, and pick its serial port.",
+      "Connect: FT60: Connect Programmer → fmdprog firmware, and pick its serial port.",
     ],
     notes: ["3.3 V: the chip's low-voltage reset (UCFG) must be set below 3.3 V."],
   },
@@ -130,7 +130,7 @@ export const PROGRAMMERS = [
     extra: [{ part: "capacitor", value: "100 nF", from: 1, to: 8, why: "decoupling" }],
     steps: [
       "Flash programmer/firmware/fmdprog/fmdprog.ino to the Nano with the Arduino IDE.",
-      "Connect: FMD: Connect Programmer → fmdprog firmware. The Nano resets when the port opens; the IDE waits 2 s for it.",
+      "Connect: FT60: Connect Programmer → fmdprog firmware. The Nano resets when the port opens; the IDE waits 2 s for it.",
     ],
     notes: [],
   },
@@ -148,7 +148,7 @@ export const PROGRAMMERS = [
       { from: "2 GND", to: 8, color: "#1a202c", why: "ground" },
     ],
     extra: [],
-    steps: ["Connect: FMD: Connect Programmer → fmdprog firmware (a USB CDC serial port)."],
+    steps: ["Connect: FT60: Connect Programmer → fmdprog firmware (a USB CDC serial port)."],
     notes: ["TGT_CLKO is reserved for oscillator calibration and stays unconnected."],
   },
 ];

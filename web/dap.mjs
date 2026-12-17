@@ -22,13 +22,14 @@ export const USB_FILTERS = [{ classCode: 0xff }];   // vendor-class interface: C
 export async function webUsbDevice(dev) {
   await dev.open();
   if (dev.configuration === null) await dev.selectConfiguration(1);
-  let intf = null;
-  for (const i of dev.configuration.interfaces) {
-    const a = i.alternates[0];
-    if (a.interfaceClass === 0xff && a.endpoints.filter((e) => e.type === "bulk").length >= 2 &&
-        (/CMSIS-DAP/.test(a.interfaceName ?? "") || /CMSIS-DAP/.test(dev.productName ?? ""))) { intf = i; break; }
-  }
-  if (!intf) { await dev.close(); throw new Error(`${dev.productName}: no CMSIS-DAP v2 interface (WCH-LinkE: switch it to DAP mode)`); }
+  // A vendor-class interface with bulk IN and OUT. Prefer one named CMSIS-DAP; but Chrome on Windows often reports
+  // no interface names (the WCH-LinkE's is "WCH CMSIS-DAP", its product just "WCH-Link"), so take the first
+  // vendor-class bulk interface otherwise. The DAP_Info exchange in Dap.init() confirms it speaks CMSIS-DAP.
+  const bulk = (i) => { const a = i.alternates[0]; const e = a.endpoints.filter((x) => x.type === "bulk");
+    return a.interfaceClass === 0xff && e.some((x) => x.direction === "in") && e.some((x) => x.direction === "out"); };
+  const cands = dev.configuration.interfaces.filter(bulk);
+  const intf = cands.find((i) => /CMSIS-DAP/i.test(i.alternates[0].interfaceName ?? "")) ?? cands[0] ?? null;
+  if (!intf) { await dev.close(); throw new Error(`${dev.productName}: no CMSIS-DAP v2 (vendor-class bulk) interface. WCH-LinkE: switch it to DAP mode (WinUSB)`); }
   await dev.claimInterface(intf.interfaceNumber);
   const eps = intf.alternates[0].endpoints.filter((e) => e.type === "bulk");
   const out = eps.find((e) => e.direction === "out"), inp = eps.find((e) => e.direction === "in");

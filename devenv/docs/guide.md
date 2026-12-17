@@ -1,4 +1,4 @@
-# FMD FT60F01X Development Environment
+# Open FT60F01X Development Environment
 
 A complete development environment for FMD's **FT60F01X** 8-bit microcontrollers (FT60F010A, FT60F011A,
 FT60F012A, FT60F013A; the main target is the SOP-8 **FT60F011A-RB**), in a browser tab:
@@ -19,13 +19,13 @@ WebUSB, WebHID and Web Serial.
 1. The starter project is open: `src/main.c` blinks an LED on PA2 once a second.
 2. **Build** with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> (or the **Build** button in the status bar).
    The first build after opening the page waits for Linux to boot (a few seconds).
-3. **Wire a programmer** to the chip: **FMD: Programmer Connections** draws the wiring for each one.
+3. **Wire a programmer** to the chip: **FT60: Programmer Connections** draws the wiring for each one.
 4. **Connect it**: click **No programmer** in the status bar and choose your programmer. The browser then asks
    which USB device (and for the WCH-LinkE, which serial port) to use.
 5. **Flash** with <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>U</kbd>, or <kbd>F5</kbd> to build and flash. The program is
    written, read back and verified, then the chip runs it.
 
-The **Welcome** page (FMD sidebar → Welcome) walks through the same steps.
+The **Welcome** page (FT60 sidebar → Welcome) walks through the same steps.
 
 ## The chip
 
@@ -48,12 +48,12 @@ so code runs at 4 million instructions per second at most.
 
 ## Projects
 
-- **FMD: New Project Wizard** asks what the chip should do (blink, button, breathing LED, chaser, EEPROM counter,
+- **FT60: New Project Wizard** asks what the chip should do (blink, button, breathing LED, chaser, EEPROM counter,
   low-power blink), lets you click the pins on a drawing of the chip, checks the choice (input-only PA3,
   programming lines, pull-ups) and writes a `src/main.c` that sets them up, with the wiring in a comment.
-- **FMD: New Project** starts from the starter project or from one of the examples.
-- A project lives **in this browser** (as many as you like; **FMD: Switch Project** or click its name in the
-  status bar) or **in a folder on this computer** (**FMD: Open Local Folder as Project**), where git, another
+- **FT60: New Project** starts from the starter project or from one of the examples.
+- A project lives **in this browser** (as many as you like; **FT60: Switch Project** or click its name in the
+  status bar) or **in a folder on this computer** (**FT60: Open Local Folder as Project**), where git, another
   editor or a coding agent can use it too.
 
 A project is `src/*.c` and `src/*.h`, a `Makefile` and `.vscode/settings.json`. `make` builds
@@ -80,7 +80,7 @@ The code size is printed after each build (`build/app.hex: 73 code words (7.1% o
 
 ## Building
 
-**FMD: Build** runs `make` in the Linux machine. Compiler errors and warnings go to the *Problems* panel and are
+**FT60: Build** runs `make` in the Linux machine. Compiler errors and warnings go to the *Problems* panel and are
 underlined in the code. The toolchain:
 
 1. **SDCC** (pic14 back-end, 4.6) compiles each C file to assembly, for a device description of the FT60F01X.
@@ -94,8 +94,8 @@ underlined in the code. The toolchain:
 On the project's test suite the result needs about 93% of the code size and 75% of the RAM of FMD's own compiler,
 at the same speed.
 
-**FMD: Disassemble** shows the program as FMD instructions with their Microchip names.
-**FMD: Run in Simulator** runs it on the instruction-set simulator (core, Timer0, interrupts, EEPROM; not the other
+**FT60: Disassemble** shows the program as FMD instructions with their Microchip names.
+**FT60: Run in Simulator** runs it on the instruction-set simulator (core, Timer0, interrupts, EEPROM; not the other
 peripherals).
 
 ## Programmers
@@ -109,7 +109,7 @@ peripherals).
 | Arduino Nano with the fmdprog sketch | fmdprog firmware | supported |
 | CH32X033 programmer board | fmdprog firmware | board not built yet |
 
-**FMD: Programmer Connections** draws each one's wiring, with the resistors, and lists the steps. In short:
+**FT60: Programmer Connections** draws each one's wiring, with the resistors, and lists the steps. In short:
 
 - **WCH-LinkE:** TX → pin 1 (powers the chip), RST → 10 kΩ → pin 1 (senses VDD), SWDIO → 220 Ω → pin 3,
   SWCLK → pin 5, GND → pin 8. Switch the probe to DAP mode once (hold ModeS while plugging it in). The browser asks
@@ -123,7 +123,7 @@ monitor and other tabs of this page first.
 
 ## The Programmer page
 
-**FMD: Programmer** shows everything the chip tells about itself, and writes it:
+**FT60: Programmer** shows everything the chip tells about itself, and writes it:
 
 - **Read chip** enters programming mode and reads, without writing anything:
   - the **device ID** (word 0x201F) and the **core word** (0x2016; FMD's own programmer accepts it when its high
@@ -137,7 +137,7 @@ monitor and other tabs of this page first.
 - **Build and write** erases the flash and configuration words, writes `build/app.hex` and reads everything back.
 - **Read EEPROM** shows all 256 bytes; **Read flash** saves the chip's program to `build/readback.hex`.
 
-The **Chip** view in the FMD sidebar shows the last reading.
+The **Chip** view in the FT60 sidebar shows the last reading.
 
 The configuration words come from the HEX file when it has them; otherwise the defaults of FMD's IDE are used
 (watchdog off, no code protection, PA3 as input, low-voltage reset off), with the IDE checksum filled in.
@@ -150,9 +150,9 @@ at `/workspace`. Linux has no network.
 
 ## Files in and out
 
-- **FMD: Download Firmware** saves `build/app.hex`, for any FT60F01X programmer (it is in FMD's encoding).
-- Right-click a file in the explorer: **FMD: Download File**; a folder: **FMD: Upload Files**.
-- **FMD: Export Workspace** saves the whole project as a `.tar.gz`.
+- **FT60: Download Firmware** saves `build/app.hex`, for any FT60F01X programmer (it is in FMD's encoding).
+- Right-click a file in the explorer: **FT60: Download File**; a folder: **FT60: Upload Files**.
+- **FT60: Export Workspace** saves the whole project as a `.tar.gz`.
 
 ## Troubleshooting
 
