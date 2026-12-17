@@ -76,7 +76,7 @@ Unassigned on this core (vendor sim/linker never produced them for FT60F01X): `0
 `0x29xx`, `0x2Bxx`–`0x2Fxx`, `0x0006`–`0x0008`, `0x000A`–`0x007F`. Opcodes in that space *do* appear in
 `fmdcc-stdlib-sz*.a`, which is built for a different FMD family (FT62F08X) — see Findings.
 
-## Memory model (datasheet FT60F01x Rev1.19 §1.2, §2; vendor fmdcc.ini where it agrees)
+## Memory model (datasheet FT60F01x Rev1.19 §1.2, §2; where the chip description in FMD's IDE, `fmdcc.ini`, differs, it is noted)
 
 * ROM: 1K × 14 bit, 0x000–0x3FF; reset vector 0x000, interrupt vector 0x004. PC is 10 bits:
   `LCALL`/`LJUMP` carry 11 address bits (PCLATH not needed); writes to PCL take PC<9:8> from
