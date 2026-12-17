@@ -6,7 +6,7 @@
 #   variable CLOUDFLARE_ACCOUNT_ID
 #   secret   CLOUDFLARE_API_TOKEN   (permission: Account > Cloudflare Pages > Edit)
 # Optional variable FMD_PAGES_PROJECT: the Pages project name (default ft60dev).
-name: Dev environment
+name: Build and deploy
 
 on:
   push:
