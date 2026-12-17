@@ -1,0 +1,84 @@
+# Build the FMD FT60F01X Development Environment (devenv/) on every push and pull request, and publish main
+# to Cloudflare Pages.
+#
+# Publishing needs two settings in this GitHub repository (Settings > Secrets and variables > Actions); until
+# they are there, this only builds and tests:
+#   variable CLOUDFLARE_ACCOUNT_ID
+#   secret   CLOUDFLARE_API_TOKEN   (permission: Account > Cloudflare Pages > Edit)
+# Optional variable FMD_PAGES_PROJECT: the Pages project name (default fmddev).
+name: Dev environment
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: devenv-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: devenv
+    env:
+      PAGES_PROJECT: ${{ vars.FMD_PAGES_PROJECT || 'fmddev' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: devenv/package-lock.json
+
+      - run: npm ci
+      - run: npm test
+
+      - name: Find a Linux image built from the same sources
+        id: image
+        uses: actions/cache@v4
+        with:
+          path: devenv/dist/images
+          key: fmd-image-${{ hashFiles('devenv/image/**', 'scripts/ft60cc.sh', 'tools/*.py', 'sdk/**', 'examples/blink/**') }}
+
+      - if: steps.image.outputs.cache-hit != 'true'
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - if: steps.image.outputs.cache-hit != 'true'
+        uses: docker/setup-buildx-action@v3
+      - name: Build the Linux image
+        if: steps.image.outputs.cache-hit != 'true'
+        run: npm run image
+
+      - name: Find the editor download
+        uses: actions/cache@v4
+        with:
+          path: devenv/vendor/vscodium
+          key: vscodium-${{ hashFiles('devenv/scripts/vscodium.json', 'devenv/scripts/fetch-vscode.mjs') }}
+
+      - run: npm run build -- --no-compress
+      - run: npm run pages
+
+      - name: Publish to Cloudflare Pages
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.CLOUDFLARE_ACCOUNT_ID != ''
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          set -euo pipefail
+          npm install --global wrangler@4
+          projects=$(wrangler pages project list)
+          if ! grep -qE "(^|[^[:alnum:]_-])${PAGES_PROJECT}([^[:alnum:]_.-]|$)" <<< "$projects"; then
+            wrangler pages project create "$PAGES_PROJECT" --production-branch=main
+          fi
+          wrangler pages deploy dist-pages --project-name="$PAGES_PROJECT" --branch=main

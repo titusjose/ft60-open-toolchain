@@ -1,0 +1,15 @@
+#!/bin/bash
+# fmdpy SCRIPT [ARGS...]: run one of the toolchain's Python scripts in the pre-started fmd-pyserver (no Python
+# start-up, imports already done), or with python3 when the server isn't running. Same output and exit status.
+REQ=/tmp/fmd-py.req
+if [ -p "$REQ" ] && [ -s /tmp/fmd-py.pid ] && kill -0 "$(cat /tmp/fmd-py.pid)" 2>/dev/null; then
+  d=$(mktemp -d /tmp/fmdpy.XXXXXX) || exec python3 "$@"
+  mkfifo "$d/done"
+  msg="$$"$'\x1f'"$d/done"
+  for a in "$@"; do msg+=$'\x1f'"$a"; done
+  printf '%s\n' "$msg" > "$REQ"           # one write: lines from parallel clients don't mix
+  read -r code < "$d/done"
+  rm -rf "$d"
+  exit "${code:-1}"
+fi
+exec python3 "$@"

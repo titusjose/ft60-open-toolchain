@@ -9,8 +9,9 @@ FT60F011A-RB) and program the chip, using only open tools. No FMD software is ne
 * **Programmer:** several ways to write the chip: our firmware on an ESP32-S3, an Arduino Nano or a
   CH32X033 board, or an unmodified CMSIS-DAP probe (DAPLink, WCH-LinkE). Reads, erases, writes and verifies
   flash and configuration words, reads EEPROM, and refuses to touch the factory calibration area.
-* **Browser:** the same compiler runs in a web page inside unkernel (Linux compiled to WebAssembly), and the page
-  flashes the chip over WebSerial (programmer firmware) or WebUSB/WebHID (CMSIS-DAP probes) (`web/`).
+* **Browser IDE:** `devenv/` is a complete development environment in a browser tab: VSCodium, the same compiler on
+  unkernel (Linux compiled to WebAssembly), a project wizard, six examples, a programmer page that reads the chip's ID
+  and configuration, wiring diagrams for every programmer, and flashing over WebUSB/WebHID/Web Serial.
 * **Tested on silicon (2026-12-14 to 2026-12-17):** a timer-interrupt blink, EEPROM retention across power cycles,
   sleep/watchdog wake-up, and on-chip arithmetic self-tests whose results match the simulator byte for byte.
 
@@ -21,9 +22,9 @@ FT60F011A-RB) and program the chip, using only open tools. No FMD software is ne
 | Compiler (`scripts/ft60cc.sh`) | Works. Differential tests against FMD's compiler on ~38 programs. Smaller than the vendor's on most tests; the largest remaining gap is the `misc` test (399 vs 390 words). |
 | Programmer, ESP32-S3 sketch | Works on silicon; all hardware tests pass. |
 | Programmer, DAPLink (LCSC/LCKFB) | Works on silicon; all hardware tests pass. |
-| Programmer, WCH-LinkE-Mini (stock firmware) | Works on silicon with its own wiring (`--dap-vdd uart`); all hardware tests pass. Python only: the web app doesn't have this wiring yet. |
+| Programmer, WCH-LinkE-Mini (stock firmware) | Works on silicon with its own wiring (`--dap-vdd uart`); all hardware tests pass. The browser code has the same wiring (tested on the probe from Node). |
 | Programmer, CH32X033 board | Firmware builds; the board hasn't been made yet. |
-| Web app | Compiles in the browser (HEX identical to the native build). Flashing is tested against simulated programmers, not yet from the browser on silicon. |
+| Dev environment (`devenv/`) | VSCodium in the browser with the toolchain on Linux-in-WebAssembly: build (~5 s), flash, programmer page, project wizard, wiring diagrams, docs. Flashing from the page not yet tried on silicon by a user. |
 | Not supported yet | `float` (untested; SDCC's IEEE float routines are large for 1K words), calls through function pointers with arguments (an SDCC limitation; the build stops with an error), call depth over 8. |
 
 ## Quick start
@@ -75,7 +76,8 @@ A Windows + WSL setup without Docker is described in `CLAUDE.md` ("Environment")
 | `docs/PROGRAMMER.md` | The programming protocol, every programmer's wiring and status, the CH32X033 board design |
 | `docs/ROADMAP.md` | History, measurements, the web app and VSCodium plan, a possible LLVM back-end |
 | `docs/PROVENANCE.md` | Where every fact and file comes from, what is deliberately not included, rules for contributors |
-| `web/README.md` | The browser app: build, run, flash |
+| `devenv/README.md` | The browser IDE: build, run, deploy |
+| `web/README.md` | The browser programmer and the minimal web app |
 | `CLAUDE.md` | Working notes for maintainers (and AI assistants): environment, pipeline details, gotchas |
 
 ## Repository layout
@@ -88,10 +90,11 @@ A Windows + WSL setup without Docker is described in `CLAUDE.md` ("Environment")
 | `sdk/ft60f01x/` | Chip header, SDCC device file, linker script, startup code, EEPROM API, runtime (`rt/`) |
 | `tools/fmdprog.py`, `tools/dapprog.py` | Programmer host (serial firmware or CMSIS-DAP probe) |
 | `programmer/firmware/` | Programmer firmware: shared engine, Arduino/ESP32 sketch, CH32X033 USB firmware |
-| `web/` | Browser app (unkernel + WebSerial/WebUSB) |
+| `devenv/` | The browser IDE (VSCodium + unkernel + the programmer); see `devenv/README.md` |
+| `web/` | The browser programmer (`fmdprog.mjs`, `dap.mjs`) and the first, minimal web app |
 | `toolchain/` | Dockerfile for the self-contained toolchain, bundle script for the web app |
 | `tests/` | Compiler differential tests, runtime tests, page-crossing tests, programmer simulation, hardware tests |
-| `examples/` | `blink` and the hardware test programs |
+| `examples/` | `blink`, `button`, `breathe`, `chaser`, `eeprom_counter`, `sleep_blink`, and the hardware test programs |
 | `tools/sweep*.py`, `re_ide.py`, `fmd_vendor.py`, `gen_sdcc_header.py`, `tools/re_fmdlink/`, `tools/re_wchlink/` | Reverse-engineering and vendor-comparison scripts; they read vendor files from your own installation |
 
 ## License

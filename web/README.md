@@ -33,8 +33,8 @@ The guest runs commands as `user` (passwordless sudo) and has no network in this
 through a `MemoryFs` mount and `opt/ft60cc/install.sh` installs it offline.
 
 ## CMSIS-DAP probes
-**Connect CMSIS-DAP** uses a DAPLink as the programmer (the Python path works on a real LCKFB DAPLink; the browser
-path is tested only against the fake probe; the WCH-LinkE needs the Python tool's `--dap-vdd uart` mode, which
-the browser doesn't have): WebUSB for CMSIS-DAP v2,
-WebHID for v1 (`dap.mjs`, a port of `tools/dapprog.py`). Pick the wiring in the selector next to the button.
+**Connect CMSIS-DAP** uses a DAPLink or a WCH-LinkE as the programmer: WebUSB for CMSIS-DAP v2,
+WebHID for v1 (`dap.mjs`, a port of `tools/dapprog.py`, including the WCH-LinkE's `uart` wiring: pass
+`{vdd: "uart", dat: "swdio", uart: await uartFromSerialPort(port)}` with the probe's own Web Serial port). The
+dev environment (`devenv/`) is the full IDE built on these files. Pick the wiring in the selector next to the button.
 The wirings are in docs/PROGRAMMER.md, "CMSIS-DAP probes". Test without hardware: `node web/dap_sim_test.mjs`.

@@ -1,0 +1,13 @@
+web/node_modules
+devenv/node_modules
+devenv/vendor
+devenv/dist
+devenv/dist-pages
+toolchain/out
+tests/fmdtest_*
+**/out
+**/__pycache__
+programmer/firmware/ch32x033/.deps
+programmer/firmware/ch32x033/build
+.git
+factory*.hex

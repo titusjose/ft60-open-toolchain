@@ -7,6 +7,8 @@
 # env:   SDCC      sdcc binary            (default: Windows SDCC 4.6 via WSL interop, else `sdcc`)
 #        SDCCLIB   dir with pic14 libsdcc.lib
 #        GPUTILS   dir with gpasm/gplink  (default: ~/fmdtc/root/usr/bin from wsl_fetch_tools.sh)
+#        FMD_RTLIB prebuilt libfmdrt.lib (default: assemble sdk/ft60f01x/rt/*.asm on every build)
+#        FMD_PYTHON how to run the Python passes (default python3; the dev environment's image uses fmdpy)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -41,7 +43,7 @@ done
 BUILD="$(dirname "$OUT")/build"
 mkdir -p "$BUILD"
 # sdcc.exe (Windows) needs relative paths; compute them from $PWD
-rel() { python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1]))' "$1"; }
+rel() { case "$SDCC" in *.exe) python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1]))' "$1" ;; *) echo "$1" ;; esac; }
 
 # gpasm -q also hides errors: on failure, show the error lines and stop
 asm1() { "$GPUTILS/gpasm" -q "$@" || { "$GPUTILS/gpasm" "$@" 2>&1 | grep -E 'Error|error' >&2; exit 1; }; }
@@ -57,14 +59,12 @@ for src in "${SRCS[@]}" "$SDK/$CHIP.c"; do
 done
 
 # whole-program passes on the SDCC assembly, then assemble
+# (tools/fmdpasses.py: peephole, initgen, overlay, then bankopt on every file, in one Python process)
 if [ -z "${FMD_NOOPT:-}" ]; then
-  python3 "$ROOT/tools/peephole.py" "${ASMS[@]}" ${FMD_VERBOSE:+--stats}
-  python3 "$ROOT/tools/initgen.py" "$BUILD/fmd_init.inc" "${ASMS[@]}" ${FMD_VERBOSE:+--stats}
-  python3 "$ROOT/tools/overlay.py" "$BUILD/fmd_ovl.asm" "${ASMS[@]}" --rt "$SDK/rt" ${FMD_VERBOSE:+--stats}
+  ${FMD_PYTHON:-python3} "$ROOT/tools/fmdpasses.py" "$BUILD" "$SDK" "${ASMS[@]}" ${FMD_VERBOSE:+--stats} >/dev/null
   ASMS+=("$BUILD/fmd_ovl.asm")
 fi
 for asm in "${ASMS[@]}"; do
-  [ -n "${FMD_NOOPT:-}" ] || python3 "$ROOT/tools/bankopt.py" "$asm" --header "$SDK/$CHIP.h"
   o="${asm%.asm}.o"
   asm1 -c -p p$GPASM_PROC -I "$SDK" -o "$o" "$asm"
   OBJS+=("$o")
@@ -80,6 +80,10 @@ if [ -z "${FMD_NOOPT:-}" ]; then
   asm1 -c -p p$GPASM_PROC ${CRT0_DEFS[@]+"${CRT0_DEFS[@]}"} -I "$SDK" -I "$BUILD" -o "$BUILD/crt0.o" "$SDK/crt0.asm"
   OBJS=("$BUILD/crt0.o" "${OBJS[@]}")
   # hand-written arithmetic runtime: one member per routine, searched before libsdcc.lib
+  # (FMD_RTLIB: a prebuilt copy, as in the dev environment's Linux image; saves ~35 gpasm runs)
+  if [ -n "${FMD_RTLIB:-}" ] && [ -f "$FMD_RTLIB" ]; then
+  LIBS=("$FMD_RTLIB")
+  else
   mkdir -p "$BUILD/rt"
   RT=()
   for f in "$SDK"/rt/*.asm; do
@@ -90,6 +94,7 @@ if [ -z "${FMD_NOOPT:-}" ]; then
   rm -f "$BUILD/libfmdrt.lib"
   "$GPUTILS/gplib" -c "$BUILD/libfmdrt.lib" "${RT[@]}"
   LIBS=("$BUILD/libfmdrt.lib")
+  fi
 fi
 
 SDCCLIB_FILE=""
@@ -99,5 +104,5 @@ SDCCLIB_FILE=""
     "${OBJS[@]}" ${LIBS[@]+"${LIBS[@]}"} ${SDCCLIB_FILE:+"$SDCCLIB_FILE"} 2>&1 | { grep -v "Processor mismatch" || true; }
 [ "${PIPESTATUS[0]}" -eq 0 ] || { echo "ft60cc: link failed (program does not fit FT60F01X: 1K words ROM, 48+16 bytes RAM?)" >&2; exit 1; }
 
-python3 "$ROOT/tools/fmdconv.py" "$BUILD/$(basename "$OUT").pic14.hex" "$OUT.hex"
+${FMD_PYTHON:-python3} "$ROOT/tools/fmdconv.py" "$BUILD/$(basename "$OUT").pic14.hex" "$OUT.hex"
 echo "map: $BUILD/$(basename "$OUT").pic14.map"

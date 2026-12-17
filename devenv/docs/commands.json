@@ -1,0 +1,201 @@
+[
+  {
+    "title": "Build and flash",
+    "commands": [
+      {
+        "id": "fmd.build",
+        "use": "Compile the project with `make` (ft60cc: SDCC + optimisation passes + gputils + the FMD re-encoder). Errors and warnings go to *Problems* and are underlined in the code.",
+        "how": [
+          "Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>.",
+          "Read the size line at the end: `build/app.hex: N code words (x% of ROM)`."
+        ],
+        "where": "status bar, FMD sidebar, editor title"
+      },
+      {
+        "id": "fmd.flash",
+        "use": "Write `build/app.hex` to the chip through the connected programmer: erase flash and configuration, program, read back and verify. Asks for a programmer if none is connected.",
+        "how": [
+          "Wire and connect a programmer.",
+          "Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>U</kbd>."
+        ],
+        "where": "status bar, FMD sidebar, editor title"
+      },
+      {
+        "id": "fmd.buildAndFlash",
+        "use": "Build, and flash if the build succeeds.",
+        "where": "FMD sidebar"
+      },
+      {
+        "id": "fmd.clean",
+        "use": "Remove the `build/` folder (`make clean`).",
+        "where": "FMD sidebar"
+      },
+      {
+        "id": "fmd.disassemble",
+        "use": "Show the built program as FMD instructions, each with its Microchip (PIC14) name.",
+        "where": "FMD sidebar"
+      },
+      {
+        "id": "fmd.simulate",
+        "use": "Run the built program on the instruction-set simulator (`make sim`): core, Timer0, interrupts and EEPROM.",
+        "where": "FMD sidebar"
+      }
+    ]
+  },
+  {
+    "title": "Programmer",
+    "commands": [
+      {
+        "id": "fmd.connectProgrammer",
+        "use": "Connect the programmer wired to the chip: a WCH-LinkE, a DAPLink, another CMSIS-DAP probe, or the fmdprog firmware on a serial port.",
+        "how": [
+          "Choose the programmer.",
+          "Pick the device in the browser's dialog (the WCH-LinkE asks twice: the probe, then its serial port)."
+        ],
+        "where": "status bar (No programmer), FMD sidebar"
+      },
+      {
+        "id": "fmd.disconnectProgrammer",
+        "use": "Release the programmer, so another program can use it.",
+        "where": "Programmer page"
+      },
+      {
+        "id": "fmd.programmer",
+        "use": "The Programmer page: connect, read the chip's ID and configuration, check the wiring, read the EEPROM and the flash, and write the program.",
+        "where": "FMD sidebar, Chip view, status bar"
+      },
+      {
+        "id": "fmd.readChip",
+        "use": "Read what the chip tells about itself, without writing: device ID, core word, configuration words (decoded), ID/calibration area, whether the flash is blank. The result appears in the Chip view.",
+        "where": "Chip view, Programmer page"
+      },
+      {
+        "id": "fmd.checkWiring",
+        "use": "Enter programming mode and check that the chip answers. With the WCH-LinkE it also checks the TX power cycle seen on RST.",
+        "where": "Programmer page"
+      },
+      {
+        "id": "fmd.readEeprom",
+        "use": "Read the 256 bytes of data EEPROM and show them as a hex dump.",
+        "where": "FMD sidebar, Programmer page"
+      },
+      {
+        "id": "fmd.readFlash",
+        "use": "Read the whole program memory (1K words) and save it as `build/readback.hex`.",
+        "where": "Programmer page"
+      },
+      {
+        "id": "fmd.connections",
+        "use": "Drawings of how to wire each supported programmer to the FT60F011A-RB, with the resistors, the steps and notes.",
+        "where": "FMD sidebar, Welcome page"
+      }
+    ]
+  },
+  {
+    "title": "Projects",
+    "commands": [
+      {
+        "id": "fmd.welcome",
+        "use": "The introduction page: what this is, the first steps, the supported programmers.",
+        "where": "FMD sidebar, bottom-left menu"
+      },
+      {
+        "id": "fmd.projectWizard",
+        "use": "Make a project by choosing what the chip should do and clicking its pins on a drawing of the chip. It checks the choice and writes `src/main.c` with the wiring in a comment.",
+        "how": [
+          "Choose a kind of project.",
+          "Choose a signal (LED, Button), then click a pin.",
+          "Name the project and press **Create project**."
+        ],
+        "where": "FMD sidebar, bottom-left menu"
+      },
+      {
+        "id": "fmd.newProject",
+        "use": "Start from the starter project (blink) or from one of the examples: button, breathing LED, chaser, EEPROM counter, low-power blink.",
+        "where": "FMD sidebar, bottom-left menu"
+      },
+      {
+        "id": "fmd.switchProject",
+        "use": "Move between the projects kept in this browser, or open a local folder.",
+        "where": "status bar (project name)"
+      },
+      {
+        "id": "fmd.deleteProject",
+        "use": "Delete a project kept in this browser."
+      },
+      {
+        "id": "fmd.openLocalFolder",
+        "use": "Work on a folder on your computer instead of browser storage, so git, another editor or a coding agent can use the same files.",
+        "where": "FMD sidebar, bottom-left menu"
+      },
+      {
+        "id": "fmd.useBrowserStorage",
+        "use": "Go back to the projects kept in this browser. The local folder stays as it is.",
+        "where": "FMD sidebar"
+      },
+      {
+        "id": "fmd.resetWorkspace",
+        "use": "Replace every file of the current project with the starter project."
+      }
+    ]
+  },
+  {
+    "title": "Files",
+    "commands": [
+      {
+        "id": "fmd.downloadFirmware",
+        "use": "Save `build/app.hex` to your computer, for any FT60F01X programmer.",
+        "where": "FMD sidebar"
+      },
+      {
+        "id": "fmd.download",
+        "use": "Save the selected file to your computer.",
+        "where": "explorer context menu"
+      },
+      {
+        "id": "fmd.upload",
+        "use": "Copy files from your computer into the selected folder.",
+        "where": "explorer context menu"
+      },
+      {
+        "id": "fmd.exportWorkspace",
+        "use": "Save the whole project (without `build/`) as a `.tar.gz`.",
+        "where": "FMD sidebar"
+      }
+    ]
+  },
+  {
+    "title": "Help and tools",
+    "commands": [
+      {
+        "id": "fmd.docs",
+        "use": "This documentation, in an editor tab.",
+        "where": "FMD sidebar, Help menu"
+      },
+      {
+        "id": "fmd.docsInBrowser",
+        "use": "This documentation in its own browser tab."
+      },
+      {
+        "id": "fmd.changelog",
+        "use": "What changed in each version.",
+        "where": "About"
+      },
+      {
+        "id": "fmd.about",
+        "use": "Version, license and what the environment is built with.",
+        "where": "FMD sidebar, Help > About"
+      },
+      {
+        "id": "fmd.info",
+        "use": "The state of the Linux machine and the browser's device support; the toolchain versions.",
+        "where": "status bar (Linux)"
+      },
+      {
+        "id": "fmd.newTerminal",
+        "use": "A bash shell in the Linux machine (`make`, `ft60cc`, `python3`, the tools in /opt/ft60cc).",
+        "where": "terminal panel +"
+      }
+    ]
+  }
+]

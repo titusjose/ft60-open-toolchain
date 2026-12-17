@@ -1,0 +1,4 @@
+#!/bin/bash
+# ft60cc: the open FT60F01X C compiler (SDCC + optimisation passes + gputils + FMD re-encoder).
+#   ft60cc -o build/app src/main.c [more.c ...]   ->  build/app.hex (FMD encoding), build/build/app.pic14.map
+exec bash /opt/ft60cc/scripts/ft60cc.sh "$@"

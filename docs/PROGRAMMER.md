@@ -31,8 +31,9 @@ Status (2026-12-14):
   verified, `tests/hw/hwtest.py --dap all` ALL PASS (EEPROM over 3 power cycles, SLEEP/WDT, three self-tests).
   **WCH-LinkE-Mini on silicon 2026-12-17** (stock firmware, CH32V305) with its own wiring (`--dap-vdd uart`, below):
   10/10 entries, blink written + verified in 1.4 s, `hwtest.py --dap --dap-vdd uart all` ALL PASS. The browser
-  path is tested only against the fake probe (`web/dap_sim_test.mjs`) and has no `uart` mode; the Python path is
-  also covered by `tests/prog_sim/test_prog.py`.
+  path (`web/dap.mjs`) has the same `uart` wiring and WCH workarounds since 2026-12-17: driven from Node through
+  node-usb's WebUSB and serialport on the same WCH-LinkE, it read the ID area and wrote + verified blink in 1.5 s.
+  It is also tested against the fake probe (`web/dap_sim_test.mjs`); the Python path by `tests/prog_sim/test_prog.py`.
 * Shared protocol engine: `programmer/firmware/fmdprog/fmdprog_core.h`. Host CLI: `tools/fmdprog.py`.
 * **Tested without hardware** by `tests/prog_sim/test_prog.py`: the real host tool + the real engine + a
   pin-level FT60F01X model (`tests/prog_sim/target_sim.c`). It covers entry, flash/UCFG/ID-area reads, full write

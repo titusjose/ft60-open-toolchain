@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>FMD FT60F01X Development Environment</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no">
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="description" content="Browser-only development for FMD FT60F01X microcontrollers: VS Code (VSCodium) and the open ft60cc C toolchain on Linux in WebAssembly (unkernel), flashing through CMSIS-DAP probes (WebUSB) or the fmdprog firmware (Web Serial).">
+  <link rel="icon" href="extensions/fmd/media/chip-tab.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="vscode/out/vs/code/browser/workbench/workbench.css" />
+  <style>
+    html, body { height: 100%; margin: 0; background: #1f1f1f; }
+    #fmd-splash { position: fixed; inset: 0; display: grid; place-items: center; color: #bbb; font: 13px system-ui, sans-serif; z-index: 1; }
+    #fmd-splash .ring { width: 28px; height: 28px; border: 3px solid #444; border-top-color: #3794ff; border-radius: 50%; animation: fmdspin .8s linear infinite; margin: 0 auto 12px; }
+    @keyframes fmdspin { to { transform: rotate(360deg); } }
+    /* the window indicator (bottom left) shows the full product name */
+    [id="status.host"] { flex-shrink: 0 !important; }
+    .fmd-gesture { position: fixed; inset: 0; background: #0008; display: grid; place-items: center; z-index: 100000; font: 13px system-ui, sans-serif; color: #ddd; }
+    .fmd-gesture > div { background: #252526; border: 1px solid #454545; border-radius: 6px; padding: 20px 24px; box-shadow: 0 8px 32px #000a; text-align: center; }
+    .fmd-gesture button { font: inherit; padding: 6px 14px; border-radius: 3px; border: 1px solid #3794ff; background: #0e639c; color: #fff; cursor: pointer; }
+    .fmd-gesture button.cancel { background: transparent; border-color: #555; color: #ccc; }
+  </style>
+  <!-- Optional overrides: window.FMD_CONFIG = { image: "images/fmd.erofs", openVsx: true } -->
+  <script src="config.js"></script>
+</head>
+<body aria-label="">
+  <div id="fmd-splash"><div><div class="ring"></div><div class="msg">Loading…</div></div></div>
+  <script>
+    performance.mark("code/didStartRenderer");
+    globalThis._VSCODE_FILE_ROOT = new URL("vscode/out/", location.href).toString();
+  </script>
+  <script src="vscode/out/nls.messages.js"></script>
+  <script type="module" src="app/main.js"></script>
+</body>
+</html>

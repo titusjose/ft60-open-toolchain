@@ -1,0 +1,8 @@
+{
+  "blink": { "title": "Blink", "summary": "An LED on PA2 blinks about once a second, timed by the Timer0 interrupt.", "pins": "LED on PA2" },
+  "button": { "title": "Button toggles an LED", "summary": "Each press of a button on PA5 (internal pull-up) toggles an LED on PA2; debounced.", "pins": "LED on PA2, button on PA5" },
+  "breathe": { "title": "Breathing LED", "summary": "An LED on PA2 fades in and out smoothly (software PWM).", "pins": "LED on PA2" },
+  "chaser": { "title": "LED chaser", "summary": "LEDs on PA2, PA4 and PA5 light one after another, timed by Timer0.", "pins": "LEDs on PA2, PA4, PA5" },
+  "eeprom_counter": { "title": "Power-up counter (EEPROM)", "summary": "Counts power-ups in the data EEPROM and blinks the count on an LED on PA2.", "pins": "LED on PA2" },
+  "sleep_blink": { "title": "Low-power blink (sleep + watchdog)", "summary": "The chip sleeps; the watchdog wakes it about once a second to toggle an LED on PA2.", "pins": "LED on PA2" }
+}

@@ -1,0 +1,22 @@
+{
+  "version": "1.143.17232",
+  "sha256": "0d1e00fa4e3564617aba798a88395d9a5fb507d771d711e0454bb1065a030f7c",
+  "extensions": {
+    "configuration-editing": {
+      "version": "1.95.3",
+      "sha256": "49e8bb2e4a41488d98c1e3d250bf0c0165a0e8daf41e9705d04e60e374eb8e2f"
+    },
+    "json-language-features": {
+      "version": "1.95.3",
+      "sha256": "8436d6ffe294bfb93d517ca37c4913a40bb0e035883c7b6aed9daaf1a32f6b80"
+    },
+    "markdown-language-features": {
+      "version": "1.95.3",
+      "sha256": "d2ba7aa2c1265e349862aa542a35daa45f81f2efbec8b51184d672999204d09e"
+    },
+    "media-preview": {
+      "version": "1.95.3",
+      "sha256": "09f250dbf15896e28fd6059319d1001eaf960fef827c61f8b0b5bc0016d40fa8"
+    }
+  }
+}

@@ -1,0 +1,425 @@
+{
+  "name": "fmd-ft60f01x",
+  "displayName": "FMD FT60F01X Development Environment",
+  "description": "FT60F01X development in the browser: the open C toolchain (SDCC + ft60cc) on Linux in WebAssembly (unkernel), flashing through CMSIS-DAP probes or the fmdprog firmware (WebUSB / Web Serial).",
+  "publisher": "tituslabs",
+  "version": "0.1.0",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "browser": "./extension.js",
+  "enabledApiProposals": [
+    "fileSearchProvider"
+  ],
+  "activationEvents": [
+    "onFileSystem:fmd",
+    "onSearch:fmd",
+    "onStartupFinished"
+  ],
+  "author": "TITUSLabs",
+  "contributes": {
+    "resourceLabelFormatters": [
+      {
+        "scheme": "fmd",
+        "formatting": {
+          "label": "${path}",
+          "separator": "/",
+          "workspaceSuffix": "FMD"
+        }
+      }
+    ],
+    "configuration": {
+      "title": "FMD",
+      "properties": {
+        "fmd.programmer.kind": {
+          "type": "string",
+          "enum": [
+            "dap",
+            "serial"
+          ],
+          "enumDescriptions": [
+            "a CMSIS-DAP probe (DAPLink, WCH-LinkE) over WebUSB/WebHID",
+            "the fmdprog firmware (ESP32-S3, Arduino Nano, CH32X033) over Web Serial"
+          ],
+          "default": "dap",
+          "description": "The kind of programmer that FMD: Connect Programmer suggests first."
+        },
+        "fmd.programmer.wiring": {
+          "type": "string",
+          "enum": [
+            "swdio",
+            "nreset",
+            "uart"
+          ],
+          "enumDescriptions": [
+            "DAPLink default: SWDIO powers the chip, data on nRST (open-drain) with a 10 k pull-up",
+            "probes with a push-pull nRST: nRST powers the chip, data on SWDIO",
+            "WCH-LinkE (stock firmware): TX powers the chip, RST senses VDD, data on SWDIO"
+          ],
+          "default": "swdio",
+          "description": "How a CMSIS-DAP probe is wired to the chip (see FMD: Programmer Connections)."
+        },
+        "fmd.programmer.baud": {
+          "type": "number",
+          "default": 115200,
+          "description": "Baud rate of the fmdprog firmware's serial port."
+        },
+        "fmd.makeArgs": {
+          "type": "string",
+          "default": "",
+          "description": "Extra arguments for make (e.g. NAME=blink)."
+        },
+        "fmd.showWelcome": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the Welcome page when the environment opens."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "fmd.build",
+        "title": "Build",
+        "category": "FMD",
+        "icon": "$(tools)"
+      },
+      {
+        "command": "fmd.flash",
+        "title": "Flash",
+        "category": "FMD",
+        "icon": "$(zap)"
+      },
+      {
+        "command": "fmd.buildAndFlash",
+        "title": "Build and Flash",
+        "category": "FMD",
+        "icon": "$(rocket)"
+      },
+      {
+        "command": "fmd.clean",
+        "title": "Clean",
+        "category": "FMD",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "fmd.disassemble",
+        "title": "Disassemble",
+        "category": "FMD",
+        "icon": "$(list-flat)"
+      },
+      {
+        "command": "fmd.simulate",
+        "title": "Run in Simulator",
+        "category": "FMD",
+        "icon": "$(debug-alt)"
+      },
+      {
+        "command": "fmd.connectProgrammer",
+        "title": "Connect Programmer\u2026",
+        "category": "FMD",
+        "icon": "$(plug)"
+      },
+      {
+        "command": "fmd.disconnectProgrammer",
+        "title": "Disconnect Programmer",
+        "category": "FMD",
+        "icon": "$(debug-disconnect)"
+      },
+      {
+        "command": "fmd.programmer",
+        "title": "Programmer",
+        "category": "FMD",
+        "icon": "$(circuit-board)"
+      },
+      {
+        "command": "fmd.readChip",
+        "title": "Read Chip",
+        "category": "FMD",
+        "icon": "$(search)"
+      },
+      {
+        "command": "fmd.checkWiring",
+        "title": "Check Wiring",
+        "category": "FMD",
+        "icon": "$(pulse)"
+      },
+      {
+        "command": "fmd.readEeprom",
+        "title": "Read EEPROM",
+        "category": "FMD",
+        "icon": "$(database)"
+      },
+      {
+        "command": "fmd.readFlash",
+        "title": "Read Flash to File",
+        "category": "FMD",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "fmd.connections",
+        "title": "Programmer Connections",
+        "category": "FMD",
+        "icon": "$(type-hierarchy)"
+      },
+      {
+        "command": "fmd.welcome",
+        "title": "Welcome",
+        "category": "FMD",
+        "icon": "$(home)"
+      },
+      {
+        "command": "fmd.projectWizard",
+        "title": "New Project Wizard\u2026",
+        "category": "FMD",
+        "icon": "$(wand)"
+      },
+      {
+        "command": "fmd.newProject",
+        "title": "New Project\u2026",
+        "category": "FMD",
+        "icon": "$(new-folder)"
+      },
+      {
+        "command": "fmd.switchProject",
+        "title": "Switch Project\u2026",
+        "category": "FMD",
+        "icon": "$(repo)"
+      },
+      {
+        "command": "fmd.deleteProject",
+        "title": "Delete Browser Project\u2026",
+        "category": "FMD",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "fmd.openLocalFolder",
+        "title": "Open Local Folder as Project\u2026",
+        "category": "FMD",
+        "icon": "$(folder)"
+      },
+      {
+        "command": "fmd.useBrowserStorage",
+        "title": "Use Browser Storage",
+        "category": "FMD",
+        "icon": "$(browser)"
+      },
+      {
+        "command": "fmd.docs",
+        "title": "Documentation",
+        "category": "FMD",
+        "icon": "$(book)"
+      },
+      {
+        "command": "fmd.docsInBrowser",
+        "title": "Open Documentation in a Browser Tab",
+        "category": "FMD",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "fmd.changelog",
+        "title": "Show Changelog",
+        "category": "FMD",
+        "icon": "$(history)"
+      },
+      {
+        "command": "fmd.about",
+        "title": "About",
+        "category": "FMD",
+        "icon": "$(info)"
+      },
+      {
+        "command": "fmd.info",
+        "title": "Linux Status",
+        "category": "FMD",
+        "icon": "$(vm)"
+      },
+      {
+        "command": "fmd.newTerminal",
+        "title": "New bash Terminal",
+        "category": "FMD",
+        "icon": "$(terminal-bash)"
+      },
+      {
+        "command": "fmd.download",
+        "title": "Download File",
+        "category": "FMD",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "fmd.downloadFirmware",
+        "title": "Download Firmware (.hex)",
+        "category": "FMD",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "fmd.upload",
+        "title": "Upload Files\u2026",
+        "category": "FMD",
+        "icon": "$(cloud-upload)"
+      },
+      {
+        "command": "fmd.exportWorkspace",
+        "title": "Export Workspace (.tar.gz)",
+        "category": "FMD",
+        "icon": "$(archive)"
+      },
+      {
+        "command": "fmd.resetWorkspace",
+        "title": "Reset Workspace to the Starter Project",
+        "category": "FMD",
+        "icon": "$(discard)"
+      },
+      {
+        "command": "fmd.copyValue",
+        "title": "Copy Value",
+        "category": "FMD",
+        "icon": "$(copy)"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "fmd.build",
+        "key": "ctrl+shift+b",
+        "mac": "cmd+shift+b"
+      },
+      {
+        "command": "fmd.flash",
+        "key": "ctrl+alt+u",
+        "mac": "cmd+alt+u"
+      },
+      {
+        "command": "fmd.buildAndFlash",
+        "key": "f5"
+      },
+      {
+        "command": "fmd.newTerminal",
+        "key": "ctrl+shift+`",
+        "mac": "cmd+shift+`"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "fmd.build",
+          "group": "navigation@1",
+          "when": "resourceScheme == fmd"
+        },
+        {
+          "command": "fmd.flash",
+          "group": "navigation@2",
+          "when": "resourceScheme == fmd"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "fmd.download",
+          "group": "7_modification",
+          "when": "resourceScheme == fmd && !explorerResourceIsFolder"
+        },
+        {
+          "command": "fmd.upload",
+          "group": "7_modification",
+          "when": "resourceScheme == fmd && explorerResourceIsFolder"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "fmd.build",
+          "when": "view == fmd.actions",
+          "group": "navigation@1"
+        },
+        {
+          "command": "fmd.flash",
+          "when": "view == fmd.actions",
+          "group": "navigation@2"
+        },
+        {
+          "command": "fmd.projectWizard",
+          "when": "view == fmd.actions",
+          "group": "navigation@3"
+        },
+        {
+          "command": "fmd.docs",
+          "when": "view == fmd.actions",
+          "group": "navigation@4"
+        },
+        {
+          "command": "fmd.about",
+          "when": "view == fmd.actions",
+          "group": "z_about"
+        },
+        {
+          "command": "fmd.readChip",
+          "when": "view == fmd.chip",
+          "group": "navigation@1"
+        },
+        {
+          "command": "fmd.programmer",
+          "when": "view == fmd.chip",
+          "group": "navigation@2"
+        },
+        {
+          "command": "fmd.newTerminal",
+          "when": "view == terminal",
+          "group": "navigation@0"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "fmd.copyValue",
+          "when": "view == fmd.chip && viewItem == fmdvalue"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "fmd.copyValue",
+          "when": "false"
+        },
+        {
+          "command": "fmd.download",
+          "when": "resourceScheme == fmd"
+        }
+      ]
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "fmd",
+          "title": "FMD FT60F01X",
+          "icon": "media/chip.svg"
+        }
+      ]
+    },
+    "views": {
+      "fmd": [
+        {
+          "id": "fmd.actions",
+          "name": "Actions"
+        },
+        {
+          "id": "fmd.chip",
+          "name": "Chip"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "fmd.chip",
+        "contents": "Connect a programmer to read the chip's ID, configuration and EEPROM.\n[Connect Programmer](command:fmd.connectProgrammer)\n[How to wire it](command:fmd.connections)"
+      }
+    ],
+    "terminal": {
+      "profiles": [
+        {
+          "id": "fmd.linux",
+          "title": "bash (FMD Linux)",
+          "icon": "terminal-bash"
+        }
+      ]
+    }
+  }
+}

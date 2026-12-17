@@ -1,0 +1,47 @@
+/* Shared look of the FMD webviews: VS Code's theme colours, so light and dark themes both work. */
+:root { --gap: 14px; --radius: 6px; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 18px 22px 40px; font: 13px/1.5 var(--vscode-font-family); color: var(--vscode-foreground); background: var(--vscode-editor-background); }
+h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+h2 { font-size: 15px; font-weight: 600; margin: 22px 0 8px; }
+h3 { font-size: 13px; font-weight: 600; margin: 14px 0 6px; }
+p { margin: 6px 0; }
+a { color: var(--vscode-textLink-foreground); cursor: pointer; }
+.muted { color: var(--vscode-descriptionForeground); }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.grid { display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.card { border: 1px solid var(--vscode-panel-border, #8884); border-radius: var(--radius); padding: 12px 14px; background: var(--vscode-sideBar-background, transparent); }
+.card.pick { cursor: pointer; }
+.card.pick:hover { border-color: var(--vscode-focusBorder); }
+.card.selected { border-color: var(--vscode-focusBorder); box-shadow: 0 0 0 1px var(--vscode-focusBorder) inset; }
+.card h3 { margin-top: 0; }
+button { font: inherit; padding: 5px 12px; border-radius: 3px; border: 1px solid transparent; cursor: pointer;
+  color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
+button:hover { background: var(--vscode-button-hoverBackground); }
+button.secondary { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
+button.secondary:hover { background: var(--vscode-button-secondaryHoverBackground); }
+button:disabled { opacity: .5; cursor: default; }
+select, input[type=text] { font: inherit; padding: 4px 6px; color: var(--vscode-input-foreground); background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border, #8886); border-radius: 2px; }
+table { border-collapse: collapse; margin: 6px 0; }
+th, td { text-align: left; padding: 3px 10px 3px 0; vertical-align: top; }
+th { font-weight: 600; color: var(--vscode-descriptionForeground); }
+td.mono, .mono { font-family: var(--vscode-editor-font-family); font-size: 12px; }
+.badge { display: inline-block; padding: 0 7px; border-radius: 9px; font-size: 11px; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); }
+.ok { color: var(--vscode-testing-iconPassed, #3fb950); }
+.bad { color: var(--vscode-errorForeground, #f85149); }
+.warn { color: var(--vscode-editorWarning-foreground, #d29922); }
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--vscode-panel-border, #8884); margin: 12px 0 14px; flex-wrap: wrap; }
+.tabs button { background: transparent; color: var(--vscode-foreground); border-radius: 0; border-bottom: 2px solid transparent; }
+.tabs button.on { border-bottom-color: var(--vscode-focusBorder); }
+.log { font-family: var(--vscode-editor-font-family); font-size: 12px; white-space: pre-wrap; max-height: 220px; overflow: auto;
+  padding: 8px; border-radius: 4px; background: var(--vscode-textCodeBlock-background, #8881); }
+.hexdump { font-family: var(--vscode-editor-font-family); font-size: 12px; white-space: pre; overflow: auto; }
+ol, ul { padding-left: 20px; margin: 6px 0; }
+li { margin: 3px 0; }
+svg text { fill: var(--vscode-foreground); font-family: var(--vscode-font-family); }
+svg .muted { fill: var(--vscode-descriptionForeground); }
+.steps { counter-reset: s; list-style: none; padding: 0; }
+.steps li { counter-increment: s; position: relative; padding-left: 30px; margin: 8px 0; }
+.steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 20px; height: 20px; border-radius: 50%;
+  text-align: center; line-height: 20px; font-size: 11px; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); }

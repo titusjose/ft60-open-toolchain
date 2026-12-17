@@ -20,7 +20,7 @@ function fakeProbe(vdd, dat, size, count, ...args) {
   p.stderr.on("data", (d) => { err += d; });
   const exit = new Promise((r) => p.on("close", (c) => r(c)));
   return {
-    kind: "usb", size, name: "fake probe",
+    kind: "usb", size, name: "fake probe", delayWorks: true,   // simulated time: DAP_Delay "waits"
     async write(d) { p.stdin.write(Buffer.from(d).toString("hex") + "\n"); },
     read() { const pr = new Promise((r) => waiters.push((l) => r(Uint8Array.from(Buffer.from(l, "hex"))))); drain(); return pr; },
     async close() {},

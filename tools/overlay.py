@@ -622,7 +622,8 @@ def isr_save_stk(mods, rt_dir, ovl_path):
     return len(shared)
 
 
-if __name__ == '__main__':
+def run_cli():
+    """Everything `python overlay.py ...` does (tools/fmdpasses.py calls this in its own process)."""
     main()
     if True:
         _mods = [a for a in sys.argv[2:] if not a.startswith('--') and a.endswith('.asm')]
@@ -646,3 +647,7 @@ if __name__ == '__main__':
         n = trim_sharebank(mods, rt_dir, cinit)
         if '--stats' in sys.argv:
             print(f'sharebank: {n} of 16 shared bytes kept', file=sys.stderr)
+
+
+if __name__ == '__main__':
+    run_cli()

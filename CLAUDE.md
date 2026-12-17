@@ -32,6 +32,12 @@ gputils 1.5.2; Python 3). Image `ft60cc`; `FMD_RUNNER=docker` makes difftest use
 byte-identical to the Windows SDCC 4.6 build. No libsdcc.lib needed: the generic-pointer helpers are ours
 (sdk/ft60f01x/rt/gptr*.asm). Debian's `sdcc` package has NO pic14 port. Don't use it.
 
+Dev environment (browser IDE): `devenv/` (see devenv/README.md; structure from the PY32 dev env). Linux image =
+Alpine + static cross-built SDCC/gputils + `/opt/ft60cc`; `fmd-pyserver`/`fmdpy` + `tools/fmdpasses.py` exist because
+Python start-up costs ~3-10 s on unkernel (blink build 49 s -> 5 s). `npm test` there; with FMD_COMPILE it builds every
+wizard variant and fails on any SDCC warning. Programmer runs on the page (devenv/web/app/programmer.js) using
+web/fmdprog.mjs + web/dap.mjs (copied into dist/app/lib by build.mjs). Opening an fmd: file from activate() must not
+be awaited (it waits for the activation itself: the workbench hangs).
 Web: `web/` (see web/README.md). `node web/unkernel_test.mjs` compiles blink inside unkernel (Linux-in-WASM)
 from the arm64 bundle and must print "HEX IDENTICAL". unkernel `exec` runs as `user` (use sudo).
 
@@ -55,7 +61,8 @@ whose cycle count is mostly waiting for the timer).
 
 ## Pipeline (`scripts/ft60cc.sh`)
 `sdcc -mpic14 -pft60f01x -I sdk/ft60f01x -S` per C file (custom device in `sdk/ft60f01x/pic14devices.txt`;
-`list p=` rewritten to 16f684 for gpasm) → whole-program passes on the .asm files:
+`list p=` rewritten to 16f684 for gpasm) → whole-program passes on the .asm files, all run in one Python process by
+`tools/fmdpasses.py` (bankopt on every file incl. fmd_ovl.asm; `FMD_PYTHON` picks the interpreter):
 1. `tools/peephole.py`: drop SDCC's reversed loop for negative shift counts (UB in C); drop IRP (STATUS.7)
    writes; `__gptrget1` with a literal tag → FSR/INDF (RAM) or PCLATH + `CALL __fmd_cjmp` (code tables,
    `rt/cjmp.asm`); constant-only switch → RETLW table; `XORLW 0` after a Z-setting op.

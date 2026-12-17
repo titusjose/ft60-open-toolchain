@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""fmd-pyserver: run the toolchain's Python passes without starting Python each time.
+
+In the browser's emulated Linux, starting Python and importing `re`/`argparse` and the passes takes ~10 s per
+program, while the passes themselves take a fraction of that. This server imports everything once (started at
+boot, in the background), then forks a ready copy of itself for each request from `fmdpy`, the client:
+
+  fmdpy /opt/ft60cc/tools/fmdpasses.py ARGS...    (same as python3 ..., falls back to it if no server runs)
+
+Protocol: the client writes one line to the FIFO /tmp/fmd-py.req: pid, done-FIFO, script, args, separated by
+0x1F. The forked child takes the client's stdin/stdout/stderr and working directory from /proc/<pid>, runs the
+script's entry point, and writes the exit status to the done-FIFO.
+"""
+import os
+import signal
+import sys
+import traceback
+
+TOOLS = "/opt/ft60cc/tools"
+REQ, PIDFILE = "/tmp/fmd-py.req", "/tmp/fmd-py.pid"
+sys.path.insert(0, TOOLS)
+import argparse, re, runpy  # noqa: E401,E402,F401  (warm the imports the passes need)
+import peephole, initgen, overlay, bankopt, fmdconv, fmdpasses  # noqa: E402
+
+ENTRY = {"peephole": peephole.main, "initgen": initgen.main, "overlay": overlay.run_cli, "bankopt": bankopt.main,
+         "fmdconv": fmdconv.main, "fmdpasses": fmdpasses.main}
+
+
+def child(pid, done, script, args):
+    code = 1
+    try:
+        signal.signal(signal.SIGCHLD, signal.SIG_DFL)
+        for fd in (0, 1, 2):
+            try:
+                n = os.open(f"/proc/{pid}/fd/{fd}", os.O_RDONLY if fd == 0 else os.O_WRONLY | os.O_APPEND)
+                os.dup2(n, fd)
+                os.close(n)
+            except OSError:
+                pass
+        os.chdir(os.readlink(f"/proc/{pid}/cwd"))
+        sys.argv = [script, *args]
+        name = os.path.basename(script)[:-3] if script.endswith(".py") else None
+        try:
+            if name in ENTRY and os.path.dirname(os.path.abspath(script)) == TOOLS:
+                ENTRY[name]()
+            else:
+                runpy.run_path(script, run_name="__main__")
+            code = 0
+        except SystemExit as e:
+            if e.code is None:
+                code = 0
+            elif isinstance(e.code, int):
+                code = e.code
+            else:
+                print(e.code, file=sys.stderr)
+                code = 1
+        except BaseException:
+            traceback.print_exc()
+            code = 1
+    finally:
+        try:
+            sys.stdout.flush()
+            sys.stderr.flush()
+        except Exception:
+            pass
+        try:
+            with open(done, "w") as f:
+                f.write(f"{code}\n")
+        finally:
+            os._exit(0)
+
+
+def serve():
+    if os.path.exists(REQ):
+        os.unlink(REQ)
+    os.mkfifo(REQ, 0o600)
+    fd = os.open(REQ, os.O_RDWR)                 # read-write: never sees EOF when a client closes
+    signal.signal(signal.SIGCHLD, signal.SIG_IGN)  # children are reaped automatically
+    with open(PIDFILE, "w") as f:
+        f.write(f"{os.getpid()}\n")
+    buf = b""
+    while True:
+        buf += os.read(fd, 65536)
+        while b"\n" in buf:
+            line, buf = buf.split(b"\n", 1)
+            parts = line.decode("utf-8", "replace").split("\x1f")
+            if len(parts) < 3:
+                continue
+            if os.fork() == 0:
+                os.close(fd)
+                child(parts[0], parts[1], parts[2], parts[3:])
+
+
+def main():
+    if "--daemon" in sys.argv:
+        if os.fork():
+            return
+        os.setsid()
+        if os.fork():
+            os._exit(0)
+        n = os.open("/dev/null", os.O_RDWR)
+        for fd in (0, 1, 2):
+            os.dup2(n, fd)
+    serve()
+
+
+if __name__ == "__main__":
+    main()
