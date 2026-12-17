@@ -551,9 +551,13 @@ async function openDocs(section = "") {
 <style>html,body{margin:0;padding:0;height:100%;overflow:hidden}iframe{border:0;width:100%;height:100vh;display:block}</style><title>Documentation</title></head>
 <body><iframe src="${url}" title="Open FT60F01X Development Environment documentation"></iframe>
 <script nonce="${nonce}">
-  // shortcuts typed in the documentation (docs.js sends them): VS Code listens on this window
+  const host = acquireVsCodeApi();
+  // shortcuts typed in the documentation (docs.js sends them): VS Code listens on this window;
+  // links to other sites: the editor opens them in a browser tab
   addEventListener("message", ({ data, source }) => {
-    if (data?.type !== "fmd-key" || source !== document.querySelector("iframe").contentWindow) return;
+    if (source !== document.querySelector("iframe").contentWindow) return;
+    if (data?.type === "fmd-open" && typeof data.url === "string") return host.postMessage({ type: "open", url: data.url });
+    if (data?.type !== "fmd-key") return;
     const e = new KeyboardEvent("keydown", { ...data, bubbles: true, cancelable: true });
     Object.defineProperty(e, "keyCode", { value: data.keyCode });
     dispatchEvent(e);
@@ -566,6 +570,10 @@ async function openDocs(section = "") {
   docsPanel = vscode.window.createWebviewPanel("fmd.docs", "FT60 Documentation", vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true });
   docsPanel.iconPath = vscode.Uri.joinPath(extensionUri, "media", "chip-tab.svg");
   docsPanel.webview.html = html;
+  // links from the documentation: https only; VS Code asks before opening a site that is not trusted
+  docsPanel.webview.onDidReceiveMessage((m) => {
+    if (m?.type === "open" && /^https:\/\//.test(m.url)) vscode.env.openExternal(vscode.Uri.parse(m.url));
+  });
   docsPanel.onDidDispose(() => (docsPanel = undefined));
 }
 

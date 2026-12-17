@@ -46,6 +46,12 @@ export async function buildDocs(root, dist) {
           if (depth <= level && depth > 1) toc.push({ id, html: html.replace(/<[^>]+>/g, ""), depth });
           return `<h${depth} id="${id}">${html}</h${depth}>\n`;
         },
+        // links to other sites open in a new tab: they refuse to be shown inside the app's frame
+        link({ href, title, tokens }) {
+          const text = this.parser.parseInline(tokens);
+          const ext = /^https?:\/\//.test(href);
+          return `<a href="${esc(href)}"${title ? ` title="${esc(title)}"` : ""}${ext ? ' target="_blank" rel="noopener"' : ""}>${text}</a>`;
+        },
         image({ href, text }) {
           const size = images.get(href.replace("images/", ""));
           if (!size) throw new Error(`docs: no image ${href}`);

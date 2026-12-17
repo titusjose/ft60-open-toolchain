@@ -35,8 +35,15 @@ addEventListener("scroll", () => {
 mark();
 
 // Inside the app: hand VS Code its shortcuts (F1, Ctrl+Shift+B, ...), which
-// would otherwise stop at this frame.
+// would otherwise stop at this frame, and links to other sites, which the
+// editor opens in a browser tab (they refuse to be shown in this frame).
 if (document.documentElement.classList.contains("embedded")) {
+  addEventListener("click", (e) => {
+    const a = e.target.closest?.("a[href]");
+    if (!a || !/^https?:/.test(a.href) || new URL(a.href).origin === location.origin) return;
+    e.preventDefault();
+    parent.postMessage({ type: "fmd-open", url: a.href }, "*");
+  });
   addEventListener("keydown", (e) => {
     const own = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && "acvxz".includes(e.key.toLowerCase());
     if (own || !(e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.key))) return;
