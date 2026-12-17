@@ -473,20 +473,29 @@ function openProgrammer() {
 }
 
 let connectionsPanel;
+let connectionsReady = false, connectionsWanted = null;   // a programmer to show once the page has loaded
 function openConnections(id) {
   if (connectionsPanel) {
     connectionsPanel.reveal();
-    if (id) panelPost(connectionsPanel, { type: "show", id });
+    if (id) {
+      if (connectionsReady) panelPost(connectionsPanel, { type: "show", id });
+      else connectionsWanted = id;
+    }
     return;
   }
+  connectionsReady = false;
+  connectionsWanted = id ?? null;
   connectionsPanel = openPanel("fmd.connections", "Programmer Connections", "connections.js", async (m) => {
-    if (m.type === "use") {
+    if (m.type === "ready") {
+      connectionsReady = true;
+      if (connectionsWanted) panelPost(connectionsPanel, { type: "show", id: connectionsWanted });
+      connectionsWanted = null;
+    } else if (m.type === "use") {
       const choice = PROGRAMMER_CHOICES.find((x) => x.kind === m.setting.kind && (m.setting.kind === "serial" || x.wiring === m.setting.wiring));
       await connectProgrammer(choice);
     }
   });
   connectionsPanel.onDidDispose(() => (connectionsPanel = undefined));
-  if (id) setTimeout(() => panelPost(connectionsPanel, { type: "show", id }), 300);
 }
 
 let welcomePanel;

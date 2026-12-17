@@ -46,3 +46,4 @@ addEventListener("message", ({ data }) => {
   if (data?.type === "show" && PROGRAMMERS.some((x) => x.id === data.id)) { current = data.id; render(); }
 });
 render();
+vscode.postMessage({ type: "ready" });
