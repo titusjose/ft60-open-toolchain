@@ -33,7 +33,11 @@ Status (2026-12-14):
   10/10 entries, blink written + verified in 1.4 s, `hwtest.py --dap --dap-vdd uart all` ALL PASS. The browser
   path (`web/dap.mjs`) has the same `uart` wiring and WCH workarounds since 2026-12-17: driven from Node through
   node-usb's WebUSB and serialport on the same WCH-LinkE, it read the ID area and wrote + verified blink in 1.5 s.
-  It is also tested against the fake probe (`web/dap_sim_test.mjs`); the Python path by `tests/prog_sim/test_prog.py`.
+  2026-12-17 also from Chrome in the dev environment (devenv/) on the same probe and chip. It is also tested against
+  the fake probe (`web/dap_sim_test.mjs`); the Python path by `tests/prog_sim/test_prog.py`.
+  Browser lessons: Chrome on Windows reports no USB interface names (pick the vendor-class bulk interface), refuses
+  a second device dialog once the click is too old (ask for a new click), and a reply left in the probe by an
+  abandoned session shifts every later answer by one (`Dap.init` resynchronises with DAP_Info 0xFF first).
 * Shared protocol engine: `programmer/firmware/fmdprog/fmdprog_core.h`. Host CLI: `tools/fmdprog.py`.
 * **Tested without hardware** by `tests/prog_sim/test_prog.py`: the real host tool + the real engine + a
   pin-level FT60F01X model (`tests/prog_sim/target_sim.c`). It covers entry, flash/UCFG/ID-area reads, full write

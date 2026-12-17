@@ -24,7 +24,7 @@ FT60F011A-RB) and program the chip, using only open tools. No FMD software is ne
 | Programmer, DAPLink (LCSC/LCKFB) | Works on silicon; all hardware tests pass. |
 | Programmer, WCH-LinkE-Mini (stock firmware) | Works on silicon with its own wiring (`--dap-vdd uart`); all hardware tests pass. The browser code has the same wiring (tested on the probe from Node). |
 | Programmer, CH32X033 board | Firmware builds; the board hasn't been made yet. |
-| Dev environment (`devenv/`) | VSCodium in the browser with the toolchain on Linux-in-WebAssembly: build (~5 s), flash, programmer page, project wizard, wiring diagrams, docs. Flashing from the page not yet tried on silicon by a user. |
+| Dev environment (`devenv/`) | VSCodium in the browser with the toolchain on Linux-in-WebAssembly: build (~5 s), flash, programmer page, project wizard, wiring diagrams, docs. The WCH-LinkE connects from Chrome and programs the real chip (2026-12-17). |
 | Not supported yet | `float` (untested; SDCC's IEEE float routines are large for 1K words), calls through function pointers with arguments (an SDCC limitation; the build stops with an error), call depth over 8. |
 
 ## Quick start

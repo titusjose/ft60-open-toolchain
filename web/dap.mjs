@@ -13,6 +13,7 @@ export const VERSION = "fmdprog-dap 0.1";
 const ID_INFO = 0x00, ID_CONNECT = 0x02, ID_DISCONNECT = 0x03, ID_DELAY = 0x09;
 const ID_SWJ_PINS = 0x10, ID_SWJ_CLOCK = 0x11, ID_SWJ_SEQUENCE = 0x12, ID_SWD_SEQUENCE = 0x1d, ID_EXECUTE = 0x7f;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const hexb = (b) => [...b].map((x) => x.toString(16).padStart(2, "0")).join(" ");
 function spin(us) { const end = performance.now() + us / 1000; while (performance.now() < end) {} }
 const PIN = { swclk: 0x01, swdio: 0x02, tdi: 0x04, ntrst: 0x20, nreset: 0x80 };
 
@@ -70,7 +71,16 @@ export async function webHidDevice(dev, { timeoutMs = 3000 } = {}) {
 class Dap {
   constructor(dev) { this.dev = dev; this.size = dev.size; this.count = 1; }
   async init() {
-    const sz = await this.infoInt(0xff);
+    // Resynchronise: a reply left in the probe by an earlier session (a page reloaded or a connection given up
+    // between a command and its reply) would put every answer one command behind. Ask for the packet size
+    // (DAP_Info 0xFF: "00 02 <size LE>") and skip older replies until that answer comes.
+    await this.dev.write(Uint8Array.of(ID_INFO, 0xff));
+    let sz = 0;
+    for (let skipped = 0; ; skipped++) {
+      const r = await this.dev.read();
+      if (r[0] === ID_INFO && r[1] === 2) { sz = r[2] | (r[3] << 8); break; }
+      if (skipped >= 16) throw new Error("the probe's replies do not match its commands: unplug the probe and plug it in again");
+    }
     if (sz) this.size = this.dev.kind === "usb" ? Math.min(sz, 1024) : sz;
     this.count = Math.max(1, Math.min((await this.infoInt(0xfe)) || 1, 4));
     // Without DAP_ExecuteCommands (e.g. WCH-LinkE firmware) every command is its own USB packet: slower, and the
@@ -84,7 +94,14 @@ class Dap {
     this.delayOk = d[0] === ID_DELAY && performance.now() - t0 > 15;
     if (this.dev.delayWorks !== undefined) this.delayOk = this.dev.delayWorks;   // simulated probes
   }
-  async xfer(req) { await this.dev.write(Uint8Array.from(req)); return this.dev.read(); }
+  async xfer(req) {
+    await this.dev.write(Uint8Array.from(req));
+    const r = await this.dev.read();
+    // the last exchanges, for error messages
+    (this.trace ??= []).push(`${hexb(req)} -> ${hexb(r.subarray(0, 8))}`);
+    if (this.trace.length > 12) this.trace.shift();
+    return r;
+  }
   async infoInt(id) {
     const r = await this.xfer([ID_INFO, id]);
     if (r[0] !== ID_INFO || !r[1]) return 0;
@@ -326,8 +343,15 @@ export async function dapTransport(dev, { vdd = "swdio", dat = "nreset", uart = 
     return reply.map((x) => (typeof x === "string" ? x : x())).join(" ");
   }
 
-  const r = await dap.xfer([ID_CONNECT, 1]);
-  if (r[0] !== ID_CONNECT || r[1] !== 1) throw new Error("DAP_Connect(SWD) failed");
+  let r = await dap.xfer([ID_CONNECT, 1]);
+  if (r[0] !== ID_CONNECT || r[1] !== 1) {
+    // a probe left in a JTAG/odd state by another tool: disconnect, then connect once more
+    await dap.xfer([ID_DISCONNECT]);
+    r = await dap.xfer([ID_CONNECT, 1]);
+  }
+  if (r[0] !== ID_CONNECT || r[1] !== 1) {
+    throw new Error(`DAP_Connect(SWD) failed: the probe answered ${hexb(r.subarray(0, 4))} (want 02 01). Last exchanges: ${dap.trace.join(" | ")}`);
+  }
   await clock();
   // wiring "uart": nRESET only senses VDD, release it (an earlier session may have left it low); 0xC0, not 0x80
   if (uart) add([ID_SWJ_PINS, 0xc0, 0x80, 0, 0, 0, 0], 2);
