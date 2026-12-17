@@ -1,6 +1,10 @@
 // What the webviews draw: the FT60F011A-RB package and every supported programmer's wiring.
 // Source of truth for the wiring: docs/PROGRAMMER.md of the ft60-open-toolchain repository.
 
+/** The repository: paths like programmer/firmware/fmdprog/fmdprog.ino in the texts below become links to it. */
+export const REPO = "https://github.com/titusjose/ft60-open-toolchain";
+export const repoUrl = (path) => `${REPO}/${/\.[a-z0-9]+$/i.test(path) ? "blob" : "tree"}/main/${path}`;
+
 /** FT60F011A-RB, SOP-8. side: L (pins 1-4, top to bottom) or R (pins 8-5, top to bottom). */
 export const SOP8 = [
   { pin: 1, name: "VDD", side: "L", kind: "power" },
@@ -110,7 +114,7 @@ export const PROGRAMMERS = [
     ],
     extra: [{ part: "capacitor", value: "100 nF", from: 1, to: 8, why: "decoupling" }],
     steps: [
-      "Flash programmer/firmware/fmdprog/fmdprog.ino to the ESP32-S3 with the Arduino IDE.",
+      "Flash programmer/firmware/fmdprog/fmdprog.ino to the ESP32-S3 with the Arduino IDE (download the whole programmer/firmware/fmdprog folder: the sketch needs fmdprog_core.h next to it).",
       "Connect: FT60: Connect Programmer → fmdprog firmware, and pick its serial port.",
     ],
     notes: ["3.3 V: the chip's low-voltage reset (UCFG) must be set below 3.3 V."],
@@ -129,7 +133,7 @@ export const PROGRAMMERS = [
     ],
     extra: [{ part: "capacitor", value: "100 nF", from: 1, to: 8, why: "decoupling" }],
     steps: [
-      "Flash programmer/firmware/fmdprog/fmdprog.ino to the Nano with the Arduino IDE.",
+      "Flash programmer/firmware/fmdprog/fmdprog.ino to the Nano with the Arduino IDE (download the whole programmer/firmware/fmdprog folder: the sketch needs fmdprog_core.h next to it).",
       "Connect: FT60: Connect Programmer → fmdprog firmware. The Nano resets when the port opens; the IDE waits 2 s for it.",
     ],
     notes: [],
@@ -148,7 +152,10 @@ export const PROGRAMMERS = [
       { from: "2 GND", to: 8, color: "#1a202c", why: "ground" },
     ],
     extra: [],
-    steps: ["Connect: FT60: Connect Programmer → fmdprog firmware (a USB CDC serial port)."],
+    steps: [
+      "Build and flash the firmware in programmer/firmware/ch32x033 (its build.py; the board design is in docs/PROGRAMMER.md).",
+      "Connect: FT60: Connect Programmer → fmdprog firmware (a USB CDC serial port).",
+    ],
     notes: ["TGT_CLKO is reserved for oscillator calibration and stays unconnected."],
   },
 ];

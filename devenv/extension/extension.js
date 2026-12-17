@@ -402,6 +402,7 @@ function openPanel(type, title, script, onMessage) {
   panel.webview.html = webviewHtml(panel.webview, script, title);
   panel.webview.onDidReceiveMessage(async (m) => {
     if (m.type === "command") return vscode.commands.executeCommand(m.id);
+    if (m.type === "open" && /^https:\/\/github\.com\/titusjose\/ft60-open-toolchain\//.test(m.url)) return vscode.env.openExternal(vscode.Uri.parse(m.url));
     try { await onMessage(m, panel); } catch (e) { console.error("[fmd]", e); }
   });
   return panel;
