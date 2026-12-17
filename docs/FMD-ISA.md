@@ -98,13 +98,11 @@ Unassigned on this core (vendor sim/linker never produced them for FT60F01X): `0
   instruction cycle = 4 clocks (250 ns at 16 MHz). Interrupt latency 3–4 instruction cycles.
 * The vendor IDE writes HEX files in UTF-16LE; `tools/fmdconv.py --utf16` does the same if a tool needs it.
 
-## Open question: what encoding does the flash physically hold?
+## Settled: the flash holds the FMD encoding (silicon, 2026-12-14)
 
-All FMD tools we have (the clang/lld fork, the IDE's built-in assembler at `FMDIDE.exe` 0x009CFA00)
-emit the permuted encoding above, and our output matches vendor HEX byte-for-byte, so anything
-programmed through FMD's IDE/programmer behaves like vendor-built code. Community notes claim the
-silicon "executes standard PIC14 opcodes"; no PC-side code (FMDIDE.exe, FMDCom.dll, FMDUsbCom.dll,
-Helper.dll, LibEncrypt.dll) translates opcodes, so if that claim is true the translation would live
-in the programmer's firmware. Test: program a vendor-built HEX with the FMD tool, read the flash back
-with a third-party reader (e.g. DCProgrammer), and compare with the HEX words. If they differ by the
-table above, use `out/build/<name>.pic14.hex` (PIC encoding) for third-party programmers.
+All FMD tools (the clang/lld fork, the IDE's built-in assembler at `FMDIDE.exe` 0x009CFA00) emit the permuted
+encoding above, and no PC-side FMD code translates opcodes. Community notes claimed the silicon "executes standard
+PIC14 opcodes". That is not the case for the words a programmer writes: our programmer writes the HEX words
+unchanged, and the FMD-encoded `examples/blink` and the self-tests (`tests/hw/hwtest.py`) run correctly on a real
+FT60F011A-RB. So third-party programmers must be given the FMD-encoded `out/<name>.hex`, not
+`out/build/<name>.pic14.hex` (that one is only an intermediate file).

@@ -59,7 +59,7 @@ summary below is kept for reference; where it differs, PROGRAMMER.md wins.
 
 ### Community summary [COM, unverified]
 
-From the EEVblog thread and user notes. Not yet used by this project; it's needed for an open programmer.
+From the EEVblog thread and user notes. Superseded by docs/PROGRAMMER.md (decoded from FMD's driver and confirmed on silicon); kept to show where it was right and wrong.
 * 4 wires: VCC (no high-voltage VPP), GND, ICSPCLK, ICSPDAT.
 * Host→MCU LSB-first; MCU→host MSB-first; data sampled on the falling clock edge.
 * Entry: power on, clock out 16-bit key 0x1CA3 (LSB-first), wait ~70 ms. No ack; verify by reading the ID.
@@ -73,7 +73,7 @@ From the EEVblog thread and user notes. Not yet used by this project; it's neede
 
 | Claim [COM] | Status |
 |---|---|
-| "Silicon executes standard PIC14 opcodes; SDCC/gputils output runs directly" | **Unresolved.** Every FMD tool emits a permuted encoding (FMD-ISA.md). No PC-side code translates it. Needs a flash read-back test (FMD-ISA.md, last section). |
+| "Silicon executes standard PIC14 opcodes; SDCC/gputils output runs directly" | **False** for what a programmer writes: FMD-encoded HEX written unchanged runs on silicon (2026-12-14; FMD-ISA.md, last section). PIC-encoded output must go through `fmdconv.py`. |
 | `@ addr` placement, `bit` types, HI-TECH-style extensions in FMDCC | Confirmed [VEN, AN ch.7] |
 | Array index expression needs `(unsigned char)` cast | Confirmed: the IDE prints it as a warning after every build [VEN] |
 | FMDCC floats are non-IEEE | [AN] lists 24-bit float/double for the older (HI-TECH-based "FCC") compiler. Not yet checked for clang-based FMDCC. |

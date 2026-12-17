@@ -8,3 +8,7 @@ programmer/firmware/ch32x033/build/
 tests/prog_sim/target_sim
 web/node_modules/
 toolchain/out/
+
+# chip backups (factory area read-outs): never commit
+factory*.hex
+*.backup.hex

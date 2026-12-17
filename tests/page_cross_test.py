@@ -1,5 +1,6 @@
 """Computed jumps and RETLW tables that straddle a 256-word boundary (PCL is 8 bits; PCLATH must take the
-carry). A nop filler is swept so that the switch jump table and a const lookup table land across 0x100 at
+carry). A nop filler is swept so that the switch tables (a RETLW table and a GOTO table) and a const lookup table
+land across 0x100 at
 many offsets; every placement must run correctly in the simulator. Open toolchain only.
 
 usage: python tests/page_cross_test.py          (FMD_RUNNER=docker to use the toolchain image)
@@ -20,12 +21,23 @@ uint8_t sw(uint8_t x) {
   default: return 1;
   }
 }
+uint8_t g;
+uint8_t sw2(uint8_t x) {         /* case bodies that are not constants: stays a GOTO table */
+  switch (x) {
+  case 0: g = 7; break; case 1: g += 3; break; case 2: g ^= 0x55; break; case 3: g = sel; break;
+  case 4: g <<= 1; break; case 5: g--; break;
+  default: g = 0;
+  }
+  return g;
+}
 void main(void) {
   uint8_t i, sum = 0;
   pad();
   for (i = 0; i < 16; i++) { sel = i; if (sw(sel) != (i < 14 ? 10 * (i + 1) : 1)) LOG(1); }
   for (i = 0; i < 24; i++) { sel = i; sum += tab[sel]; }
   if (sum != 115) LOG(2);
+  for (i = 0, sum = 0; i < 8; i++) { sel = i; sum += sw2(sel); }
+  if (sum != 126) LOG(3);
   LOG(0xFF);
   HALT();
   for (;;) ;
@@ -42,14 +54,14 @@ def spans(mapfile):
 
 def main():
     fails = crossings = 0
-    for n in range(88, 176, 3):          # sw (with its jump table) and tab each cross 0x100 in this window
+    for n in range(40, 176, 3):          # sw, sw2 (with their jump tables) and tab each cross 0x100 in this window
         src = SRC.replace('PADDING', ' '.join(['__asm nop __endasm;'] * n))
         with tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(__file__)), prefix='fmdtest_') as wd:
             words, out = D.build_open(src, wd)
             if words is None:
                 print(f'pad {n}: BUILD FAILED\n{out}'); fails += 1; continue
             cross = [s for s, a, e in spans(os.path.join(wd, 'out', 'build', 't.pic14.map'))
-                     if s in ('_sw', '_tab') and a < 0x100 < e]
+                     if s in ('_sw', '_sw2', '_tab') and a < 0x100 < e]
             why, log, cyc = D.run(words)
             ok = log == [0xFF]
             crossings += bool(cross)

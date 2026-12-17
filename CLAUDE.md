@@ -12,6 +12,8 @@ period within ~1% of the 16 MHz / 4T prediction. So the FMD encoding in our HEX 
 Read first: `docs/FMD-ISA.md` (encoding + memory model), `docs/HARDWARE.md` (datasheet + full
 app-note facts, EEPROM rules, community claims), `docs/PROGRAMMER.md` (ICSP protocol decoded from FMD's
 own driver; the open programmer), `docs/ROADMAP.md` (history, numbers, web/VSCodium + LLVM plan).
+**Publishing rules** (no vendor files or copied text, facts only with their source, no personal data):
+`docs/PROVENANCE.md`. The repo is public (MIT).
 
 ## Environment (Windows host)
 * Vendor IDE: `D:\FMDIDE3.1.1.8` (`FMDCC\bin\clang.exe`, `lld.exe`; headers/ini in `FMDCC\`). Not redistributable.
@@ -48,12 +50,15 @@ python tests/hw/hwtest.py --port COM4 all   # ON SILICON via the programmer: EEP
 results back from the data EEPROM (`fmdprog.py eeread`). Self-test results are compared with fmdsim and
 with known-good bytes (GOLDEN, checked against Python C semantics).
 Expected difftest result: everything `open: ok`. The only failures are **vendor** `*-addsub-logic`
-(the known vendor miscompile below). Baseline totals (vendor = 100%): code ~95%, RAM ~76%, cycles ~102%.
+(the known vendor miscompile below). Baseline totals (vendor = 100%, 2026-12-17): code ~92.6%, RAM ~75%, cycles ~101.5% (without `interrupts`,
+whose cycle count is mostly waiting for the timer).
 
 ## Pipeline (`scripts/ft60cc.sh`)
 `sdcc -mpic14 -pft60f01x -I sdk/ft60f01x -S` per C file (custom device in `sdk/ft60f01x/pic14devices.txt`;
 `list p=` rewritten to 16f684 for gpasm) → whole-program passes on the .asm files:
-1. `tools/peephole.py`: drop SDCC's reversed loop for negative shift counts (UB in C).
+1. `tools/peephole.py`: drop SDCC's reversed loop for negative shift counts (UB in C); drop IRP (STATUS.7)
+   writes; `__gptrget1` with a literal tag → FSR/INDF (RAM) or PCLATH + `CALL __fmd_cjmp` (code tables,
+   `rt/cjmp.asm`); constant-only switch → RETLW table; `XORLW 0` after a Z-setting op.
 2. `tools/initgen.py`: idata → straight-line `movlw/movwf` init (if smaller than the `_cinit` table);
    ≤7 zero-init bytes → `CLRF`s instead of the 64-byte clear loop (writes `fmd_init.inc`, `fmd_crt0.def`).
 3. `tools/overlay.py`: compiled-stack RAM sharing (liveness colouring per function, frame placement
@@ -90,7 +95,7 @@ Outputs: `out/<n>.hex` (FMD encoding, same format as vendor HEX) and `out/build/
 
 ## Gotchas learned the hard way
 * Windows Python 3.7 defaults to cp1252: always `open(..., encoding='utf-8')` when rewriting docs. A failed
-  write truncated docs/PROGRAMMER.md to 0 bytes once, and there's no git repo to restore from.
+  write truncated docs/PROGRAMMER.md to 0 bytes once (before the repo was in git).
 * Thumb leaf functions have no `push` prologue; scan linearly (tools/re_fmdlink/sweep_stores.py) or you'll miss
   constant-initialisation code (that's how the area mode table was found).
 * gpasm: `OPTION`, `PAGE` etc. are reserved, so keep them out of the `.inc`. Generated asm needs
@@ -147,7 +152,9 @@ Regenerate the header: `python tools/gen_sdcc_header.py D:/FMDIDE3.1.1.8/FMDCC/i
    SLEEP/WDT and the self-tests (`tests/hw/hwtest.py`) all pass on silicon and match fmdsim.
 1. **More hardware checks**: the CH32X033 board, flashing from the web app (WebSerial), and whether a 1 µF target cap (DS recommends it for oscillator accuracy) still allows entry
    with a longer VDD off-pulse (`probe` showed 1–20 ms off-pulses work).
-2. Remaining size gap: `misc` program (switch tables/structs/pointers) 482 vs 390 words. That's SDCC codegen.
+2. Remaining size gap: `misc` program 399 vs 390 words (was 482 before the 2026-12-17 peephole rewrites). What's
+   left: inlined static functions copy STKxx args into temporaries, generic-pointer writes whose tag is only
+   known through a temporary (`fill`), and copy chains through overlay temporaries.
 3. Not covered by tests yet: float (SDCC's libsdcc float is IEEE and big), call depth > 8, timers other
    than Timer0 in fmdsim. (Done: Timer0 + interrupts, tables across 0x100.)
 4. Web app (unkernel, Debian arm64 image + WebSerial) and VSCodium extension. First: build libsdcc's

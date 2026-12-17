@@ -142,6 +142,29 @@ Totals over the 32 difftest programs that both compilers build correctly (vendor
 vendor's compare miscompile. Biggest remaining gap: `misc` (switch tables, structs, pointers:
 482 vs 390 words) — general SDCC code generation, which is what the LLVM backend would replace.
 
+## Size work, step 7: pattern rewrites on SDCC's output (2026-12-17)
+
+Decision (2026-12-17): stay with SDCC + our passes rather than start the LLVM backend; close the remaining gap
+with rewrites. Looking at `misc` showed four SDCC habits, all now handled in `tools/peephole.py`:
+
+| Rewrite | Before | After |
+|---|---|---|
+| IRP writes (`BCF STATUS,7` / `BTFSC hi,0` / `BSF STATUS,7` around every FSR access) | 3 words per access | removed: FT60F01X has no IRP |
+| Generic-pointer read with a literal tag (`table[i]` on a const table; `*&x`) | 7 words + `__gptrget1` (7) + `__codeptrget1` (11) | RAM: `MOVWF FSR` / `MOVF INDF,W`; code: PCLATH + `CALL __fmd_cjmp` (1-word helper) |
+| Switch whose cases only return constants | GOTO table + `MOVLW k` / `GOTO end` per case | RETLW table entered with `CALL __fmd_cjmp`, then `GOTO end` |
+| `XORLW 0x00` after an instruction that already set Z | 1 word | removed |
+
+Result: `misc` 477 → 399 words (vendor 390) and 33 → 24 B RAM (vendor 31 B); every other difftest program is the same
+size or smaller. Totals over the 34 programs both compilers build correctly: **code 92.6%, RAM 74.8%**, cycles
+101.5% without `interrupts` (its cycle count is mostly the wait for timer interrupts). `tests/page_cross_test.py`
+now also has a switch with real case bodies, so both table forms are swept across 0x100. On silicon (2026-12-17,
+WCH-LinkE, `tests/hw/hwtest.py --dap --dap-vdd uart all`): ALL PASS (EEPROM over 3 power cycles, SLEEP/WDT, all
+three self-tests byte-identical to the simulator; selftest_c uses the new table reads).
+
+The RETLW switch uses one hardware-stack level while the table runs (it is a call into the table); the GOTO
+table it replaces used none, so a switch in code already at the 8-level limit could overflow. Const-table reads
+already used a level before (through `__gptrget1`).
+
 
 ## Web app and VSCodium (target platform, clarified 2026-12-13)
 

@@ -39,7 +39,7 @@ Status (2026-12-14):
   of a blank chip (erase flash + UCFG, program, verify), calibration-area protection, refusal of chip erase, and
   rejection of a late entry key. It has already caught two real bugs (a read sampled one clock late, and
   over-long script lines being truncated); a mutation check confirmed the first.
-* `write` works on a **blank chip** (no pre-programmed part needed). It needs `--experimental` until confirmed on silicon.
+* `write` works on a **blank chip** (no pre-programmed part needed): the first silicon write above was on a factory-new part.
 
 ## Sources and how much to trust each
 * **[VEN]** FMD's own code, disassembled (`tools/re_fmdlink/`): `D:\FMDIDE3.1.1.8\Update\DCData\FT60F01X.bin`
@@ -144,17 +144,16 @@ FMD's driver reads word 0x2016 in the FCFG area (mode 0x25) and checks its high 
 0x2004/0x2005 is still open, so `write` doesn't gate on the ID yet.
 
 ## Still unknown
-1. The IDE checksum algorithm (cosmetic, needed only to reproduce FMD's checksum display).
-2. Which ID word FMD compares against a HEX, and the exact meaning of mode 0x56 (sent before area access).
-3. Behaviour on silicon. Everything here is FMD's code as we read it, tested against our model.
+1. Which ID word FMD compares against a HEX, and the exact meaning of mode 0x56 (sent before area access).
+(Solved since: the IDE checksum, `fmdprog.ide_checksum`; behaviour on silicon, see the status list at the top.)
 
 ## Suggested bring-up order (blank chips)
 1. `ping`: a blank chip reads 0x3FFF. `id`: a factory part should show non-0x3FFF calibration/ID words;
    all 0x3FFF or all 0x0000 here means programming mode wasn't entered.
 2. `config`: shows the factory UCFG.
-3. `--experimental write examples/blink/out/blink.hex`, then `read`/`config` again and power the chip
+3. `write examples/blink/out/blink.hex`, then `read`/`config` again and power the chip
    standalone: the LED on PA2 should blink.
-4. `compare` then settles whether the flash holds FMD or PIC encoding (docs/FMD-ISA.md, open question).
+4. Optional: `tests/hw/hwtest.py all` runs the EEPROM, sleep/WDT and self-test programs on the chip.
 
 ## CH32X033 board (main design)
 Why this chip: native USB full-speed device (no USB-UART bridge), runs from 5 V (2.0–5.5 V; 3.0–5.3 V with USB
@@ -320,7 +319,7 @@ python tools/dapprog.py info                       # firmware version, packet si
 python tools/dapprog.py check                      # wiring check + ID-area read (no writes)
 python tools/fmdprog.py --dap ping                 # every fmdprog.py command works with --dap instead of --port
 python tools/fmdprog.py --dap id
-python tools/fmdprog.py --dap --experimental write examples/blink/out/blink.hex
+python tools/fmdprog.py --dap write examples/blink/out/blink.hex
 python tests/hw/hwtest.py --dap all                # the silicon test suite through the probe
 python tools/fmdprog.py --dap --probe hid ping     # choose a probe: auto | usb | hid | part of its name
 ```

@@ -1,68 +1,102 @@
-# re-fmd-compiler — open toolchain for FMD FT60F01X (FT60F011A etc.)
+# ft60cc: an open C toolchain and programmer for FMD FT60F01X
 
-Goal: compile firmware for FMD's PIC-like 8-bit MCUs with open tools, ultimately with **clang**
-running in a unikernel. This repo currently contains:
+Write C for FMD's FT60F01X 8-bit microcontrollers (FT60F010A/011A/012A/013A; main target the SOP-8
+FT60F011A-RB) and program the chip, using only open tools. No FMD software is needed.
 
-| Path | What |
+* **Compiler:** C → SDCC (pic14 back-end) → our whole-program optimisation passes → gputils → a re-encoder
+  that turns PIC14 words into FMD's encoding. On the test programs both compilers build, it needs **93% of the code size
+  and 75% of the RAM** of FMD's own compiler, at about the same speed (101.5% of its cycles), and has no known miscompiles (FMD's compiler has one).
+* **Programmer:** several ways to write the chip: our firmware on an ESP32-S3, an Arduino Nano or a
+  CH32X033 board, or an unmodified CMSIS-DAP probe (DAPLink, WCH-LinkE). Reads, erases, writes and verifies
+  flash and configuration words, reads EEPROM, and refuses to touch the factory calibration area.
+* **Browser:** the same compiler runs in a web page inside unkernel (Linux compiled to WebAssembly), and the page
+  flashes the chip over WebSerial (programmer firmware) or WebUSB/WebHID (CMSIS-DAP probes) (`web/`).
+* **Tested on silicon (2026-12-14 to 2026-12-17):** a timer-interrupt blink, EEPROM retention across power cycles,
+  sleep/watchdog wake-up, and on-chip arithmetic self-tests whose results match the simulator byte for byte.
+
+## Status
+
+| Part | State |
 |---|---|
-| `docs/FMD-ISA.md` | Full binary encoding of the FT60F01X instruction set (reverse-engineered, verified) |
-| `docs/ROADMAP.md` | Findings + plan toward a clang/LLVM-based compiler |
-| `docs/HARDWARE.md` | Datasheet/app-note facts the toolchain relies on, EEPROM rules, programming protocol, community claims checked |
-| `CLAUDE.md` | Handoff notes for future (AI or human) sessions: environment, pipeline, verified facts, gotchas |
-| `programmer/` | Open programmer: CH32X033 USB firmware (main), Arduino sketch, shared engine. See docs/PROGRAMMER.md |
-| `tools/fmdprog.py`, `tests/prog_sim/` | Programmer host CLI; hardware-free end-to-end test against a simulated FT60F01X |
-| `sdk/ft60f01x/eeprom.h` | EEPROM API (`eeprom_init/read/write`, datasheet-mandated sequence) |
-| `tools/fmdconv.py` | PIC14 → FMD HEX re-encoder (`--selftest` checks it against vendor encodings) |
-| `tools/fmddis.py` | FMD disassembler (prints FMD and Microchip mnemonics) |
-| `tools/fmdsim.py` | FMD instruction-set simulator (core only, no peripherals) |
-| `tools/gen_sdcc_header.py` | Generates SDCC header / SFR defs / gpasm `.inc` from a vendor chip header |
-| `tools/fmd_vendor.py`, `tools/sweep*.py` | Drive the vendor toolchain for reverse engineering |
-| `sdk/ft60f01x/` | SDCC device description, header, linker script for FT60F01X |
-| `scripts/ft60cc.sh` | Build: C → SDCC (pic14) → optimisation passes → gpasm/gplink → fmdconv → FMD HEX |
-| `tools/overlay.py` | Whole-program RAM sharing (compiled stack), dead-store removal, shared-bank trimming |
-| `tools/bankopt.py`, `tools/peephole.py`, `tools/initgen.py` | Bank-switch removal, shift fix-up, direct initialisers |
-| `sdk/ft60f01x/crt0.asm`, `sdk/ft60f01x/rt/` | Minimal startup; hand-written mul/div runtime (`tests/rt_test.py`) |
-| `tests/difftest.py` | Differential test: vendor vs open toolchain, run on the simulator |
-| `examples/blink/` | Minimal LED + timer-interrupt example |
+| Compiler (`scripts/ft60cc.sh`) | Works. Differential tests against FMD's compiler on ~38 programs. Smaller than the vendor's on most tests; the largest remaining gap is the `misc` test (399 vs 390 words). |
+| Programmer, ESP32-S3 sketch | Works on silicon; all hardware tests pass. |
+| Programmer, DAPLink (LCSC/LCKFB) | Works on silicon; all hardware tests pass. |
+| Programmer, WCH-LinkE-Mini (stock firmware) | Works on silicon with its own wiring (`--dap-vdd uart`); all hardware tests pass. Python only: the web app doesn't have this wiring yet. |
+| Programmer, CH32X033 board | Firmware builds; the board hasn't been made yet. |
+| Web app | Compiles in the browser (HEX identical to the native build). Flashing is tested against simulated programmers, not yet from the browser on silicon. |
+| Not supported yet | `float` (untested; SDCC's IEEE float routines are large for 1K words), calls through function pointers with arguments (an SDCC limitation; the build stops with an error), call depth over 8. |
 
-## Quick start: self-contained (Docker, any OS)
+## Quick start
+
+### Build a program (Docker, any OS)
 
 ```sh
 docker build -t ft60cc toolchain          # SDCC 4.6 (pic14 only, from source) + gputils + Python
-docker run --rm -v "$PWD:/work" ft60cc bash scripts/ft60cc.sh -o examples/blink/out/blink examples/blink/main.c
-FMD_RUNNER=docker python tests/difftest.py --only open   # whole suite inside the container
+docker run --rm --user 1000:1000 -v "$PWD:/work" ft60cc \
+    bash scripts/ft60cc.sh -o examples/blink/out/blink examples/blink/main.c
 ```
-Debian/Ubuntu's own `sdcc` package is built without the pic14 back-end, hence the image. The same
-Dockerfile builds `linux/arm64` (`docker buildx build --platform linux/arm64 ...`) for unkernel.
+Output: `examples/blink/out/blink.hex`, in FMD's encoding, ready for any FT60F01X programmer. Debian's and
+Ubuntu's own `sdcc` packages lack the pic14 back-end, which is why the image builds SDCC from source.
 
-## Quick start (Windows + WSL Ubuntu)
+### Program the chip
+
+Wiring (FT60F011A-RB, SOP-8): pin 1 VDD, pin 3 ICSPDAT (PA1), pin 5 ICSPCLK (PA0), pin 8 GND. Each programmer's
+exact wiring is in `docs/PROGRAMMER.md`.
 
 ```sh
-# one-time: fetch gputils (+ sdcc) from the Ubuntu archive into ~/fmdtc, no root needed
-wsl -d Ubuntu-24.04 -- bash scripts/wsl_fetch_tools.sh
+python tools/fmdprog.py --port COM5 id                                   # ESP32/Arduino/CH32X033 firmware
+python tools/fmdprog.py --port COM5 write examples/blink/out/blink.hex   # erase, write, verify
+python tools/fmdprog.py --dap write examples/blink/out/blink.hex         # DAPLink
+python tools/fmdprog.py --dap --dap-vdd uart write examples/blink/out/blink.hex   # WCH-LinkE (its wiring)
+python tests/hw/hwtest.py --port COM5 all                                # hardware test suite on the chip
+```
+Needs Python 3.7+ with `pyserial`; for CMSIS-DAP probes also `pyusb` or `hidapi` (`docs/PROGRAMMER.md`).
+The HEX contains code only. The configuration words (UCFG) come from `--ucfg` if given, else from the HEX if it
+has them, else from FMD's IDE defaults.
 
-# build (uses Windows SDCC 4.6 at D:\Program Files\SDCC via WSL interop; override with SDCC=, SDCCLIB=)
-wsl -d Ubuntu-24.04 -- bash scripts/ft60cc.sh -o examples/blink/out/blink examples/blink/main.c
+### Simulate and test without hardware
 
-python tools/fmddis.py examples/blink/out/blink.hex     # inspect
-python tools/fmdsim.py examples/blink/out/blink.hex     # run on the core simulator
-python tests/difftest.py                                # vendor-vs-open: correctness, words, RAM, cycles
+```sh
+python tools/fmddis.py examples/blink/out/blink.hex     # disassemble (FMD and Microchip mnemonics)
+python tools/fmdsim.py examples/blink/out/blink.hex     # run on the instruction-set simulator
+python tests/prog_sim/test_prog.py                      # programmer host + firmware engine vs a simulated chip
 python tests/rt_test.py                                 # arithmetic runtime unit tests
-# FMD_NOOPT=1 disables all optimisation passes; FMD_VERBOSE=1 prints what they did
+FMD_RUNNER=docker python tests/difftest.py --only open  # compiler test suite (the vendor column needs FMD's IDE)
 ```
+`FMD_NOOPT=1` builds without our optimisation passes; `FMD_VERBOSE=1` prints what each pass did.
+A Windows + WSL setup without Docker is described in `CLAUDE.md` ("Environment").
 
-The output HEX contains code only; set the option/config bits in the FMD programmer as with
-vendor-built HEX files. `examples/blink` has run on a real FT60F011A-RB
-(2026-12-14), written with the open programmer (`tools/fmdprog.py` + ESP32-S3 or CH32X033 firmware).
+## Documentation
 
-Re-generate the SDK files from the vendor header (only register names, addresses and bit positions are extracted):
+| Document | What it covers |
+|---|---|
+| `docs/FMD-ISA.md` | The FT60F01X instruction encoding and memory model |
+| `docs/HARDWARE.md` | Datasheet and application-note facts the toolchain relies on; EEPROM rules |
+| `docs/PROGRAMMER.md` | The programming protocol, every programmer's wiring and status, the CH32X033 board design |
+| `docs/ROADMAP.md` | History, measurements, the web app and VSCodium plan, a possible LLVM back-end |
+| `docs/PROVENANCE.md` | Where every fact and file comes from, what is deliberately not included, rules for contributors |
+| `web/README.md` | The browser app: build, run, flash |
+| `CLAUDE.md` | Working notes for maintainers (and AI assistants): environment, pipeline details, gotchas |
 
-```sh
-python tools/gen_sdcc_header.py "D:/FMDIDE3.1.1.8/FMDCC/include/FT60F01X.h" FT60F01X sdk/ft60f01x
-```
+## Repository layout
+
+| Path | What |
+|---|---|
+| `scripts/ft60cc.sh` | The compiler driver: C → SDCC → passes → gpasm/gplink → `fmdconv` → FMD HEX |
+| `tools/peephole.py`, `initgen.py`, `overlay.py`, `bankopt.py` | Optimisation passes: shift fix-up, direct initialisers, whole-program RAM sharing, bank-switch removal |
+| `tools/fmdconv.py`, `fmddis.py`, `fmdsim.py`, `pic14dis.py` | Re-encoder (`--selftest`), disassemblers, simulator |
+| `sdk/ft60f01x/` | Chip header, SDCC device file, linker script, startup code, EEPROM API, runtime (`rt/`) |
+| `tools/fmdprog.py`, `tools/dapprog.py` | Programmer host (serial firmware or CMSIS-DAP probe) |
+| `programmer/firmware/` | Programmer firmware: shared engine, Arduino/ESP32 sketch, CH32X033 USB firmware |
+| `web/` | Browser app (unkernel + WebSerial/WebUSB) |
+| `toolchain/` | Dockerfile for the self-contained toolchain, bundle script for the web app |
+| `tests/` | Compiler differential tests, runtime tests, page-crossing tests, programmer simulation, hardware tests |
+| `examples/` | `blink` and the hardware test programs |
+| `tools/sweep*.py`, `re_ide.py`, `fmd_vendor.py`, `gen_sdcc_header.py`, `tools/re_fmdlink/`, `tools/re_wchlink/` | Reverse-engineering and vendor-comparison scripts; they read vendor files from your own installation |
 
 ## License
-MIT (see `LICENSE`) for the code in this repository. Not included and under their own licenses: SDCC and
-gputils (GPL; `toolchain/Dockerfile` builds them from upstream source, so a distributed toolchain image or
-`toolchain/out` bundle must follow their terms), the unkernel npm package, and FMD's IDE/compiler/datasheets
-(proprietary; never copied here; only register names, addresses and bit positions are extracted).
+
+MIT (see `LICENSE`) for everything in this repository. SDCC and gputils (GPL), the unkernel package, WCH's SDK
+(fetched when building the CH32X033 firmware) and all FMD material are not included and keep their own
+terms; `docs/PROVENANCE.md` explains what that means for built toolchain images and firmware. This project is
+not affiliated with FMD or WCH.

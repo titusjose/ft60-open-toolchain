@@ -14,8 +14,8 @@ usage:
   python fmdprog.py --port COM5 config                # UCFG0-3 (+ IDE checksum nibbles)
   python fmdprog.py --port COM5 read [--words 1024] [-o dump.hex]
   python fmdprog.py --port COM5 compare app.hex       # which encoding does the flash hold?
-  python fmdprog.py --port COM5 --experimental write app.hex [--ucfg 0xD6,0xFB,0xF3,0xFF]
-  python fmdprog.py --port COM5 --experimental erase  # flash + UCFG only, never calibration
+  python fmdprog.py --port COM5 write app.hex [--ucfg 0xD6,0xFB,0xF3,0xFF]
+  python fmdprog.py --port COM5 erase                 # flash + UCFG only, never calibration
 Instead of --port (fmdprog firmware on an ESP32/Arduino/CH32X033), --dap uses a stock CMSIS-DAP probe
 (DAPLink, WCH-LinkE in DAP mode) through tools/dapprog.py; see docs/PROGRAMMER.md for the wiring:
   python fmdprog.py --dap ping          # --probe usb|hid|<name part> picks a probe; --dap-vdd/--dap-dat the wiring
@@ -260,7 +260,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     add_connection_args(ap)
     ap.add_argument('--half-us', type=int, default=5)
-    ap.add_argument('--experimental', action='store_true', help='allow erase/write (not yet confirmed on silicon)')
+    ap.add_argument('--experimental', action='store_true', help=argparse.SUPPRESS)  # no-op: erase/write were confirmed on silicon 2026-12-14
     ap.add_argument('-v', '--verbose', action='store_true')
     sub = ap.add_subparsers(dest='cmd', required=True)
     sub.add_parser('ping')
@@ -288,8 +288,6 @@ def main():
     if a.cmd == 'probe':
         probe(p)
         return
-    if a.cmd in ('erase', 'write') and not a.experimental:
-        sys.exit('erase/write follow FMD\'s driver but are not yet confirmed on silicon; rerun with --experimental')
     p.enter()
     try:
         if a.cmd == 'ping':
