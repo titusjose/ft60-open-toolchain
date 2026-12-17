@@ -1054,15 +1054,8 @@ async function activate(context) {
   const welcome = () => vscode.workspace.getConfiguration("fmd").get("showWelcome", true) && openWelcome();
   (vscode.window.visibleTextEditors.length ? Promise.resolve() : openMain()).catch(() => {}).finally(welcome);
 
-  // A shell to start with, once Linux is up.
-  vmReady()
-    .then(() => {
-      if (!vscode.window.terminals.length) {
-        const t = vscode.window.createTerminal({ name: "bash", pty: new GuestPty({ title: "bash" }), iconPath: new vscode.ThemeIcon("terminal-bash") });
-        t.show(true);
-      }
-    })
-    .catch((e) => vscode.window.showErrorMessage(`FT60: Linux did not start: ${e.message}`));
+  // No terminal at start: the panel stays closed until a build or Terminal > New Terminal opens it.
+  vmReady().catch((e) => vscode.window.showErrorMessage(`FT60: Linux did not start: ${e.message}`));
 }
 
 function deactivate() {}
