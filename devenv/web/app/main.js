@@ -43,6 +43,7 @@ async function main() {
 
   splashMsg("Starting editor…");
   arrangeMenus(MenuRegistry, MenuId);
+  await startWithPanelClosed();
   const extensionUri = toUri(abs("extensions/fmd/"));
   create(document.body, {
     productConfiguration: {
@@ -132,6 +133,33 @@ async function main() {
   splash?.remove();
 
   vm.boot().catch((e) => console.error("[fmd] Linux failed to start:", e));
+}
+
+/**
+ * Every visit starts with the bottom panel closed. VS Code saves the panel's
+ * state per workspace, so one left open (every build opens it) would come back
+ * on the next load, with a new shell in it. The saved flag is reset before the
+ * workbench reads it.
+ */
+async function startWithPanelClosed() {
+  const done = (req) => new Promise((ok, fail) => ((req.onsuccess = () => ok(req.result)), (req.onerror = () => fail(req.error))));
+  try {
+    for (const { name } of await indexedDB.databases()) {
+      if (!name?.startsWith("vscode-web-state-db-") || name.startsWith("vscode-web-state-db-global")) continue;
+      const db = await done(indexedDB.open(name));
+      try {
+        if (!db.objectStoreNames.contains("ItemTable")) continue;
+        const items = db.transaction("ItemTable", "readwrite").objectStore("ItemTable");
+        if ((await done(items.get("workbench.panel.hidden"))) !== "false") continue;
+        items.put("false", "workbench.editor.hidden"); // a maximized panel hides the editor
+        await done(items.put("true", "workbench.panel.hidden"));
+      } finally {
+        db.close();
+      }
+    }
+  } catch (e) {
+    console.warn("[fmd] could not reset the panel:", e);
+  }
 }
 
 /**
